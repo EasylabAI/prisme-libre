@@ -82,5 +82,6 @@ Prisme Libre 0.3.x (qui se posait sur Prisme) est reprise par l'installateur pou
 | `LISEZMOI.md` | cette notice |
 | `captures/` | les images du README |
 | `PACK.json` | le Pack embarqué : nom, empreintes, thèmes, version |
+| `LICENSE` | la licence de ce paquet : Apache 2.0 |
 | `LICENCES/` | la licence de chaque police embarquée |
 | `SHA256SUMS` | l'empreinte de chaque fichier : prouve que la copie est complète et intacte, pas d'où elle vient |

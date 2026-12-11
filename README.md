@@ -227,9 +227,11 @@ and `CLAUDE.md` are usually read when a session starts.
 | `LISEZMOI.md` | the notice for people using easycore (French) |
 | `captures/` | the images of this README |
 | `PACK.json` | the embedded design: name, fingerprints, themes, version |
+| `LICENSE` | the licence of this package: Apache 2.0 |
 | `LICENCES/` | the licence of each embedded font |
 | `SHA256SUMS` | the checksum of every file: proves the copy is complete, not where it comes from |
 
 ## Licence
 
-No licence has been chosen for this repository yet. The licences of the embedded fonts are in `LICENCES/`.
+Copyright 2026 Easylab AI. This package is released under the Apache License, Version 2.0: see `LICENSE`. The embedded
+fonts keep their own licences, in `LICENCES/`.
