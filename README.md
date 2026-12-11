@@ -1,0 +1,84 @@
+# Prisme Libre
+
+Prisme Libre permet à votre agent easycore de publier des **Pages libres** dans Buzz Desktop : des pages qu'il écrit
+lui-même en HTML et CSS, aux couleurs de votre Pack. Buzz les affiche dans un **cadre fermé** (aucun script, rien de
+chargé hors du paquet), en Carte dans le fil et en Panneau à côté de la conversation.
+
+Ce dépôt contient tout. Rien d'autre à installer avant : ni Prisme, ni compte, ni serveur. Vous n'avez rien à faire
+sur la machine de l'agent : tout passe par Buzz, depuis votre poste.
+
+**Si vous êtes l'agent** à qui l'on demande d'installer : suivez `INSTALLER-AGENT.md`, et rien d'autre.
+
+## Deux gestes, depuis votre poste
+
+**1. Dans Buzz Desktop, ajouter le plugin** (sur chaque poste qui doit voir les Pages libres). Au choix :
+
+- ouvrir ce lien : `buzz://plugin-install/?repository=https%3A%2F%2Fgithub.com%2FEasylabAI%2Fprisme-libre&ref=main` ;
+- ou **Settings → Plugins → Manage plugins → Add → Git repository**, adresse `https://github.com/EasylabAI/prisme-libre`, branche `main` ;
+- ou, avec une copie de ce dossier sur votre poste : **Add → Browse**, et choisir ce dossier.
+
+Puis activer **Prisme Libre**.
+
+**2. Écrire à votre agent principal, dans son salon :**
+
+> Installe Prisme Libre depuis https://github.com/EasylabAI/prisme-libre en suivant le fichier INSTALLER-AGENT.md du dépôt
+
+## Ce qui va se passer
+
+1. L'agent récupère le dépôt et le contrôle.
+2. Il vous répète l'adresse du dépôt et l'identifiant de la version récupérée : vérifiez qu'ils sont ceux qu'Easylab
+   vous a donnés. C'est ce qui garantit l'origine du paquet.
+3. Il vous montre ce qu'il va écrire sur sa machine, et attend votre « oui ».
+4. Il installe, vérifie, et vous fait un compte rendu.
+5. Il vous demande d'écrire `/reset` dans son salon : il repart dans une nouvelle session, où il connaît Prisme Libre.
+
+Premier essai : « Fais-moi une Page libre qui présente l'équipe. » La Carte s'ouvre en Panneau.
+
+Pour un worker : rien à installer. Quand l'agent principal lui confie une tâche à afficher, il lui indique lui-même
+l'outil à utiliser et comment.
+
+## Ce qui est posé sur la machine de l'agent
+
+| Quoi | Où |
+|---|---|
+| son dossier : configuration, manifeste, sauvegardes de `CLAUDE.md`, journal des envois | `~/.easycore/prisme-libre/` |
+| le script de publication | `~/.easycore/workspace/scripts/prisme-libre/prisme-libre-publier.mjs` |
+| la skill `prisme-libre` (nom d'appel donné par l'agent dans son compte rendu, en général `prisme:prisme-libre`) | dans le plugin de skills de l'agent, `~/.easycore/workspace/skills/`, créé s'il n'existe pas |
+| un bloc de consignes entre deux repères `PRISME-LIBRE:CONSIGNES` | à la fin du `CLAUDE.md` de l'agent |
+
+Rien d'autre. L'installateur n'écrase jamais ce qu'il n'a pas posé : il refuse et n'écrit rien. Interrompu (coupure,
+redémarrage), il reprend où il en était quand l'agent le relance.
+
+## Mettre à jour, désinstaller
+
+- **Mettre à jour** : écrire à l'agent « Mets à jour Prisme Libre ». Il récupère le dépôt, vous répète l'adresse et la
+  version, vous montre ce qui change, attend votre « oui ». Puis **Update** sur Prisme Libre dans Buzz, et `/reset`.
+- **Désinstaller** : écrire à l'agent « Désinstalle Prisme Libre ». Puis, dans Buzz, désactiver et retirer le
+  plugin, et `/reset`. Restent, voulus : les sauvegardes de `CLAUDE.md` et le journal des envois, dans
+  `~/.easycore/prisme-libre/`.
+
+## Si Prisme est déjà sur la machine
+
+Prisme et Prisme Libre sont deux produits : on installe l'un ou l'autre. Si Prisme est déjà là, Prisme Libre
+s'installe quand même sans toucher à ses fichiers (seul son propre bloc s'ajoute au `CLAUDE.md`). Une installation de
+Prisme Libre 0.3.x (qui se posait sur Prisme) est reprise par l'installateur pour l'agent principal. Pour retirer les deux produits sans aucun reste, contactez Easylab.
+
+## Si quelque chose ne va pas
+
+| Ce que vous voyez | Que faire |
+|---|---|
+| la Page reste un bloc de texte dans Buzz | le plugin Prisme Libre n'est pas ajouté ou pas activé sur ce poste |
+| l'agent ne connaît pas la skill | écrire `/reset` dans son salon |
+| l'agent vous montre un refus et vous dit de contacter Easylab | contacter Easylab, avec le message qu'il vous a montré |
+| l'agent dit qu'une installation a été coupée | lui écrire « Relance l'installation de Prisme Libre » |
+
+## Contenu du dépôt
+
+| Fichier | Rôle |
+|---|---|
+| `manifest.json`, `plugin.js` | le plugin pour Buzz Desktop |
+| `libre-kit/` | le kit de l'agent : script, skill, installateur, vérificateur, désinstallateur |
+| `INSTALLER-AGENT.md` | la notice que suit l'agent |
+| `PACK.json` | le Pack embarqué : nom, empreintes, thèmes, version |
+| `LICENCES/` | la licence de chaque police embarquée |
+| `SHA256SUMS` | l'empreinte de chaque fichier : prouve que la copie est complète et intacte, pas d'où elle vient |
