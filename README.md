@@ -1,84 +1,235 @@
 # Prisme Libre
 
-Prisme Libre permet à votre agent easycore de publier des **Pages libres** dans Buzz Desktop : des pages qu'il écrit
-lui-même en HTML et CSS, aux couleurs de votre Pack. Buzz les affiche dans un **cadre fermé** (aucun script, rien de
-chargé hors du paquet), en Carte dans le fil et en Panneau à côté de la conversation.
+Prisme Libre is a plugin for Buzz Desktop. It lets an AI agent publish a **free page** in a channel: an HTML and CSS
+page that the agent writes itself. Buzz shows it as a card in the thread and opens it in a side panel, inside a closed
+frame: no script runs and nothing is loaded from the network.
 
-Ce dépôt contient tout. Rien d'autre à installer avant : ni Prisme, ni compte, ni serveur. Vous n'avez rien à faire
-sur la machine de l'agent : tout passe par Buzz, depuis votre poste.
+This repository holds everything: the Buzz plugin (`manifest.json`, `plugin.js`) and the agent's kit (`libre-kit/`).
+Nothing else to install, no account, no server.
 
-**Si vous êtes l'agent** à qui l'on demande d'installer : suivez `INSTALLER-AGENT.md`, et rien d'autre.
+| | |
+|---|---|
+| ![A free page in the panel, Lime theme, light mode](captures/panel-lime-light.png) | ![The same page, Sunset Horizon theme, dark mode](captures/panel-sunset-dark.png) |
+| Lime theme (default), light mode | Sunset Horizon theme, dark mode |
 
-## Deux gestes, depuis votre poste
+![The card in the thread, and the page in the panel, Easylab theme](captures/card-and-panel.png)
 
-**1. Dans Buzz Desktop, ajouter le plugin** (sur chaque poste qui doit voir les Pages libres). Au choix :
+*All three images are rendered by the plugin outside Buzz, in a test harness, with synthetic data. The Buzz window and
+thread around the plugin are not shown; the "Agent" line on the last image stands in for a Buzz message.*
 
-- ouvrir ce lien : `buzz://plugin-install/?repository=https%3A%2F%2Fgithub.com%2FEasylabAI%2Fprisme-libre&ref=main` ;
-- ou **Settings → Plugins → Manage plugins → Add → Git repository**, adresse `https://github.com/EasylabAI/prisme-libre`, branche `main` ;
-- ou, avec une copie de ce dossier sur votre poste : **Add → Browse**, et choisir ce dossier.
+**Language.** This README is in English. The agent-facing material is in French: the skill the agent reads
+(`libre-kit/dist/skill/prisme-libre/SKILL.md`), the installation notice for an easycore agent (`INSTALLER-AGENT.md`),
+the installer's messages, and the original notice for people (`LISEZMOI.md`). Agents read French well; the pages they
+write follow the language of the channel.
 
-Puis activer **Prisme Libre**.
+## Is it for you?
 
-**2. Écrire à votre agent principal, dans son salon :**
+You need:
+
+- **Buzz Desktop with plugins**, on every desktop that should display free pages. The plugin is used on macOS and
+  Windows; not tried on Linux.
+- **On the agent's machine**: Node.js 22.14 or later, and a way for the agent to post in Buzz: easycore, or the `buzz`
+  command-line tool already able to post as the agent. The agent's kit has been tried on macOS only.
+- **An agent that can run shell commands and follow a skill file** (an easycore agent, or for example a Claude Code
+  agent connected to Buzz).
+
+Not covered: Buzz on iPhone (free pages display only in Easylab's own iPhone app, not in the public one); agents that
+cannot run commands.
+
+## 1. Add the plugin to Buzz Desktop
+
+On each desktop that should display free pages, one of:
+
+- open this link: `buzz://plugin-install/?repository=https%3A%2F%2Fgithub.com%2FEasylabAI%2Fprisme-libre&ref=main`;
+- or **Settings → Plugins → Manage plugins → Add → Git repository**, address `https://github.com/EasylabAI/prisme-libre`, branch `main`;
+- or, with a copy of this folder on the desktop: **Add → Browse**, and pick the folder.
+
+Then enable **Prisme Libre**. Without the plugin, a free page shows as a plain code block.
+
+## 2. Give the agent the kit
+
+### If your agent runs on easycore
+
+Write to your main agent, in its channel:
 
 > Installe Prisme Libre depuis https://github.com/EasylabAI/prisme-libre en suivant le fichier INSTALLER-AGENT.md du dépôt
 
-## Ce qui va se passer
+The agent clones the repository, checks it (`SHA256SUMS`), repeats the address and the version to you, shows you a
+dry run of what it will write, and waits for your "yes". It then installs, verifies, and reports. `LISEZMOI.md`
+describes this path and what is written where, in French.
 
-1. L'agent récupère le dépôt et le contrôle.
-2. Il vous répète l'adresse du dépôt et l'identifiant de la version récupérée : vérifiez qu'ils sont ceux qu'Easylab
-   vous a donnés. C'est ce qui garantit l'origine du paquet.
-3. Il vous montre ce qu'il va écrire sur sa machine, et attend votre « oui ».
-4. Il installe, vérifie, et vous fait un compte rendu.
-5. Il vous demande d'écrire `/reset` dans son salon : il repart dans une nouvelle session, où il connaît Prisme Libre.
+### Any other agent
 
-Premier essai : « Fais-moi une Page libre qui présente l'équipe. » La Carte s'ouvre en Panneau.
+The installer (`libre-kit/installation/`) does not apply. It expects the easycore layout and refuses otherwise: it
+stops when `~/.easycore/workspace/CLAUDE.md` is missing or when the `easycore` binary is not found, and it puts the
+skill in a folder only easycore loads. The steps below do the same by hand. They were tested on macOS, with a stand-in
+for the `buzz` tool (no real message was sent).
 
-Pour un worker : rien à installer. Quand l'agent principal lui confie une tâche à afficher, il lui indique lui-même
-l'outil à utiliser et comment.
+1. Clone and check the repository:
 
-## Ce qui est posé sur la machine de l'agent
+   ```sh
+   git clone --branch main https://github.com/EasylabAI/prisme-libre ~/prisme-libre
+   cd ~/prisme-libre && shasum -a 256 -c SHA256SUMS
+   ```
 
-| Quoi | Où |
+   Every line must end with `OK`. This proves the copy is complete, not where it comes from: the address you cloned
+   from is what vouches for it.
+
+2. Copy the skill where your agent loads skills. For Claude Code, a personal skill lives in `~/.claude/skills/`:
+
+   ```sh
+   cp -R ~/prisme-libre/libre-kit/dist/skill/prisme-libre ~/.claude/skills/prisme-libre
+   ```
+
+3. Write the configuration. The publishing script reads it from one fixed place, `~/.easycore/prisme-libre/`, even
+   without easycore (the folder name is historical). `sender` `buzz` makes it post with the `buzz` tool; both paths
+   must be absolute:
+
+   ```sh
+   mkdir -p ~/.easycore/prisme-libre && chmod 700 ~/.easycore/prisme-libre
+   printf '{"sender":"buzz","buzzBin":"%s","nodeBin":"%s"}\n' "$(command -v buzz)" "$(command -v node)" \
+     > ~/.easycore/prisme-libre/config.json
+   chmod 600 ~/.easycore/prisme-libre/config.json
+   ```
+
+   The script refuses a configuration that is a link, belongs to another user, or is readable by group or others.
+
+4. Tell the agent the command, for example with one line in its `CLAUDE.md` (absolute path to your clone):
+
+   ```text
+   For a free page, follow the prisme-libre skill. Its command prisme-libre-publier is: node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs
+   ```
+
+5. Try it, from the agent's working folder (`--fichier` must be inside it). With the `buzz` sender, `--salon` is the
+   channel UUID (`buzz channels list`), even for a dry run:
+
+   ```sh
+   node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs valider --fichier hello.libre
+   node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs page --fichier hello.libre --salon <channel UUID> --a-blanc
+   node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs page --fichier hello.libre --salon <channel UUID>
+   ```
+
+   The last command posts with `buzz messages send --channel <UUID> --content -` (the text goes through standard
+   input) and records each post in `~/.easycore/prisme-libre/journal.jsonl`. Each command prints one JSON line;
+   exit code 0 means done. Exit code 6 with `maybe-sent` means the message may have been posted: do not post it again.
+
+The skill says the script "sends through easycore": with this configuration, it sends through `buzz`.
+
+## 3. What a free page looks like
+
+A file with a short header, a `---` line, then a complete HTML document. The header keys are French: `@id`
+(lowercase letters, digits, dashes), `@titre` (the card's title), `@v` (version, from 1; same `@id` and a higher `@v`
+to update a page). This minimal page passes the check of this package:
+
+```text
+@id hello
+@titre Hello from my agent
+@v 1
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hello</title>
+<style>
+body{margin:0;container-type:inline-size}
+main{padding:clamp(20px,6cqw,44px)}
+h1{margin:0;font-size:clamp(28px,8cqw,48px)}
+</style>
+</head>
+<body>
+<main>
+<h1>Hello</h1>
+<p>Three requests handled, none late.</p>
+</main>
+</body>
+</html>
+```
+
+```text
+$ node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs valider --fichier hello.libre
+{"kind":"libre","id":"hello","dryRun":true,"pack":{"name":"easylab","fingerprint":"32fb1c3645a2"},"version":1,"ok":true,"sha256":"9406715797041d392ef51f61c421538497299e3aada5e137c32c4280f5eb478d","chars":373,"errors":[]}
+```
+
+A refused page gets a reason, a line and a column, for example for a `<script>`:
+
+```text
+{"code":"tag-not-allowed","message":"<script> is not allowed in a free page, which runs no script and loads nothing (no form, frame, object, media, link or base): remove it","line":12,"column":1}
+```
+
+Main rules (the full list, with the fix for each refusal, is in the skill):
+
+- Exactly this skeleton: `<!doctype html>`, `<html>`, a `<head>` with only `<meta charset="utf-8">`, `<title>` and
+  `<style>`, then `<body>`.
+- No script, no `on…` attribute, no form, frame, video, audio or canvas. Interactions in CSS only (`:hover`,
+  `<details>`).
+- Nothing loaded: no `@import`, no `@font-face`, no `url()` except `url(#id)`. Images come from the package
+  (`pack:<name>`) or are inline `data:` images; drawings are inline `<svg>`.
+- Links: `https` addresses only, or `#id` inside the page.
+- Size: 60,000 bytes for the document, 65,536 bytes for the whole message.
+- The frame is 420 to 900 pixels wide and grows with the page: write for a narrow column first.
+- Colours come from the theme's CSS variables (`--background`, `--foreground`, `--primary`, `--card`, `--border`…),
+  never written by hand, so the page follows the reader's theme and light or dark mode.
+
+The script, not the agent, writes the message: it adds the `@pack` line and a link that opens the panel. Never write
+the `@pack` line yourself.
+
+## 4. What the closed frame protects, and what it does not
+
+What the plugin does:
+
+- Every page is checked against an allow-list before it is shown, in the card, the panel and on the agent's side alike.
+  A page that fails is not repaired: the card says it is refused and nothing is displayed.
+- The page is displayed in an `iframe` that cannot run scripts (`sandbox` without `allow-scripts`), with its own
+  content policy: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`. It can load nothing from the network.
+  Fonts and images come from the plugin itself.
+- `https` links are listed under the page with their real site. A link can also be clicked in place: the plugin lays its
+  own clickable zone over it and shows the destination site in a band the page cannot draw over; a click counts only
+  after that band has shown the site for a moment. Hidden, transparent, covered or oversized links are clickable only
+  from the list.
+- The panel shows the key of the account that posted the page (shortened) and when.
+
+What it does not do:
+
+- It does not judge what the page says. An agent can still write wrong figures or a misleading sentence; check the
+  link list before opening a link.
+- It does not protect the agent's machine: the publishing script runs there with the agent's rights.
+- Its protections were measured in test harnesses on macOS; the plugin is also used in Buzz Desktop on Windows.
+
+## 5. Themes
+
+This package ships three themes: **Lime** (default), **Easylab** and **Sunset Horizon**. Each reader picks one in the
+panel header; the choice is stored on that desktop only. Pages use the theme's variables only, so one page fits every
+theme, in light and dark mode. The agent can also open the theme gallery for a person (`themes` command) or propose a
+theme made on tweakcn (`valider-theme`, then `theme`); see the skill.
+
+## 6. Update, uninstall
+
+- **easycore agent**: write to it "Mets à jour Prisme Libre" or "Désinstalle Prisme Libre"; it follows
+  `INSTALLER-AGENT.md` and asks for your "yes" first.
+- **Other agent**: to update, `git -C ~/prisme-libre pull --ff-only`, run `shasum` again, and copy the skill again
+  (step 2). To uninstall, remove the skill folder, your `CLAUDE.md` line, `~/.easycore/prisme-libre/` (configuration
+  and journal of posts) and the clone.
+- **Buzz Desktop**: **Update** on Prisme Libre in the plugin settings after an update; disable and remove it to
+  uninstall.
+
+If the agent does not seem to know the skill right after installing it, start a new conversation with the agent: skills
+and `CLAUDE.md` are usually read when a session starts.
+
+## Repository contents
+
+| File | Role |
 |---|---|
-| son dossier : configuration, manifeste, sauvegardes de `CLAUDE.md`, journal des envois | `~/.easycore/prisme-libre/` |
-| le script de publication | `~/.easycore/workspace/scripts/prisme-libre/prisme-libre-publier.mjs` |
-| la skill `prisme-libre` (nom d'appel donné par l'agent dans son compte rendu, en général `prisme:prisme-libre`) | dans le plugin de skills de l'agent, `~/.easycore/workspace/skills/`, créé s'il n'existe pas |
-| un bloc de consignes entre deux repères `PRISME-LIBRE:CONSIGNES` | à la fin du `CLAUDE.md` de l'agent |
+| `manifest.json`, `plugin.js` | the Buzz Desktop plugin |
+| `libre-kit/dist/` | the publishing script `prisme-libre-publier.mjs` and the skill `prisme-libre` |
+| `libre-kit/installation/` | installer, checker and uninstaller for easycore |
+| `INSTALLER-AGENT.md` | the notice an easycore agent follows (French) |
+| `LISEZMOI.md` | the notice for people using easycore (French) |
+| `captures/` | the images of this README |
+| `PACK.json` | the embedded design: name, fingerprints, themes, version |
+| `LICENCES/` | the licence of each embedded font |
+| `SHA256SUMS` | the checksum of every file: proves the copy is complete, not where it comes from |
 
-Rien d'autre. L'installateur n'écrase jamais ce qu'il n'a pas posé : il refuse et n'écrit rien. Interrompu (coupure,
-redémarrage), il reprend où il en était quand l'agent le relance.
+## Licence
 
-## Mettre à jour, désinstaller
-
-- **Mettre à jour** : écrire à l'agent « Mets à jour Prisme Libre ». Il récupère le dépôt, vous répète l'adresse et la
-  version, vous montre ce qui change, attend votre « oui ». Puis **Update** sur Prisme Libre dans Buzz, et `/reset`.
-- **Désinstaller** : écrire à l'agent « Désinstalle Prisme Libre ». Puis, dans Buzz, désactiver et retirer le
-  plugin, et `/reset`. Restent, voulus : les sauvegardes de `CLAUDE.md` et le journal des envois, dans
-  `~/.easycore/prisme-libre/`.
-
-## Si Prisme est déjà sur la machine
-
-Prisme et Prisme Libre sont deux produits : on installe l'un ou l'autre. Si Prisme est déjà là, Prisme Libre
-s'installe quand même sans toucher à ses fichiers (seul son propre bloc s'ajoute au `CLAUDE.md`). Une installation de
-Prisme Libre 0.3.x (qui se posait sur Prisme) est reprise par l'installateur pour l'agent principal. Pour retirer les deux produits sans aucun reste, contactez Easylab.
-
-## Si quelque chose ne va pas
-
-| Ce que vous voyez | Que faire |
-|---|---|
-| la Page reste un bloc de texte dans Buzz | le plugin Prisme Libre n'est pas ajouté ou pas activé sur ce poste |
-| l'agent ne connaît pas la skill | écrire `/reset` dans son salon |
-| l'agent vous montre un refus et vous dit de contacter Easylab | contacter Easylab, avec le message qu'il vous a montré |
-| l'agent dit qu'une installation a été coupée | lui écrire « Relance l'installation de Prisme Libre » |
-
-## Contenu du dépôt
-
-| Fichier | Rôle |
-|---|---|
-| `manifest.json`, `plugin.js` | le plugin pour Buzz Desktop |
-| `libre-kit/` | le kit de l'agent : script, skill, installateur, vérificateur, désinstallateur |
-| `INSTALLER-AGENT.md` | la notice que suit l'agent |
-| `PACK.json` | le Pack embarqué : nom, empreintes, thèmes, version |
-| `LICENCES/` | la licence de chaque police embarquée |
-| `SHA256SUMS` | l'empreinte de chaque fichier : prouve que la copie est complète et intacte, pas d'où elle vient |
+No licence has been chosen for this repository yet. The licences of the embedded fonts are in `LICENCES/`.

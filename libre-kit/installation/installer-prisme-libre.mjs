@@ -280,9 +280,7 @@ await runLibreTool(async (argv, out) => {
     writeAtomicLibre(L.manifest, manifestText(nextManifest), 0o600);
   }
   out(`7. Bilan : ${dryRun ? "à blanc, rien n'a été écrit" : nothing ? "rien à changer, tout était en place" : "Prisme Libre posé"} (manifeste ${L.manifest})`);
-  if (target.cible === "principal") {
-    out("   dernier geste, après le compte rendu : la personne écrit /reset à l'agent dans Buzz (nouvelle session : la skill et les consignes se chargent au démarrage)");
-  } else {
+  if (target.cible === "worker") {
     out("   pour ce worker : /forcereset dans son salon, après l'ajout des deux motifs (nouvelle session : la skill et les consignes se chargent au démarrage)");
   }
   out(`   contrôle : node ${here}/verifier-installation-libre.mjs --cible ${target.cible}${target.cible === "worker" ? ` --worker ${target.worker}` : ""}${values.racine !== undefined ? ` --racine "${root}"` : ""}`);

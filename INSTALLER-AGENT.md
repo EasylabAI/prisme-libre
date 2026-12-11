@@ -104,21 +104,18 @@ node ~/prisme-libre/libre-kit/installation/verifier-installation-libre.mjs --cib
 
 Code 0 et « Bilan : tout est en place ». Sinon, suivez ce que dit son bilan.
 
-## Étape 7 : votre compte rendu, puis le dernier geste
+## Étape 7 : votre compte rendu
 
 Dites à la personne, en quelques lignes : ce qui a été installé (pack, design, version, identifiant de version), le
-nom d'appel de la skill affiché par le vérificateur, et le résultat du vérificateur. Puis :
-
-- si ce n'est pas fait : dans Buzz Desktop, sur son poste, ajouter le plugin (lien `buzz://` du README, ou
-  **Settings → Plugins → Manage plugins → Add → Git repository**, adresse `https://github.com/EasylabAI/prisme-libre`, branche `main`),
-  puis activer **Prisme Libre** ;
-- **dernier geste** : écrire `/reset` dans votre salon. Vous repartez dans une nouvelle session, la seule où la skill
-  et les consignes se chargent. Ensuite, pour essayer : demander une Page libre.
+nom d'appel de la skill affiché par le vérificateur, et le résultat du vérificateur. Puis, si ce n'est pas fait :
+dans Buzz Desktop, sur son poste, ajouter le plugin (lien `buzz://` du README, ou
+**Settings → Plugins → Manage plugins → Add → Git repository**, adresse `https://github.com/EasylabAI/prisme-libre`, branche `main`),
+puis activer **Prisme Libre**. Ensuite, pour essayer : demander une Page libre.
 
 ## Mettre à jour
 
 Étapes 1 et 2 (`pull`, `shasum`, l'adresse et l'identifiant de version répétés), puis 4, le « oui », 5 et 6. Dites
-ensuite à la personne de faire **Update** sur Prisme Libre dans Buzz, puis d'écrire `/reset` dans votre salon.
+ensuite à la personne de faire **Update** sur Prisme Libre dans Buzz.
 
 ## Désinstaller
 
@@ -127,7 +124,7 @@ node ~/prisme-libre/libre-kit/installation/desinstaller-prisme-libre.mjs --cible
 node ~/prisme-libre/libre-kit/installation/desinstaller-prisme-libre.mjs --cible principal        # après un « oui »
 ```
 
-Dites ensuite à la personne de retirer le plugin dans Buzz, puis d'écrire `/reset` dans votre salon. Restent, voulus :
+Dites ensuite à la personne de retirer le plugin dans Buzz. Restent, voulus :
 les sauvegardes de `CLAUDE.md` et le journal des envois, dans `~/.easycore/prisme-libre/`. Si Prisme est aussi
 installé sur la machine, il peut rester un plugin de skills ou deux lignes vides à la fin de `CLAUDE.md` : ce n'est
 pas une panne, et Prisme n'est pas à vous de désinstaller ; pour un nettoyage complet, la personne contacte Easylab.
