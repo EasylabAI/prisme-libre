@@ -576,11 +576,11 @@ function readHeader(lines, keys, unknownKeys) {
   for (; sep < lines.length; sep++) {
     let line = lines[sep] ?? "";
     if (!line.startsWith("@")) break;
-    let space = line.indexOf(" "), key3 = space === -1 ? line.slice(1) : line.slice(1, space), value = space === -1 ? "" : line.slice(space + 1), k = keys.find((known) => known === key3);
+    let space = line.indexOf(" "), key4 = space === -1 ? line.slice(1) : line.slice(1, space), value = space === -1 ? "" : line.slice(space + 1), k = keys.find((known) => known === key4);
     if (k === void 0) {
       unknownKeys === "refuse" && issues.push(issue(
         "header-key-unknown",
-        `@${key3} is not a header key of a page: use @id, @titre, @v, @pour and @pack only`,
+        `@${key4} is not a header key of a page: use @id, @titre, @v, @pour and @pack only`,
         sep + 1
       ));
       continue;
@@ -973,8 +973,8 @@ var NAME_MAX2 = 40, LT = 60, GT = 62, AMP = 38, SLASH2 = 47, BANG = 33, QUESTION
       }
       this.i++, value = this.value(name, at2);
     } else isBlankUnit(u) && this.hasEqualsAfterBlanks() ? this.unexpected(this.i, "attribute-malformed", `no space around =: ${MSG_ATTRIBUTE}`, at2) : u !== GT && u !== SLASH2 && !isBlankUnit(u) ? (u < 0 && this.fail("tag-malformed", `the tag <${shown(tag, 30)} is not finished: end it with >`, at2), this.unexpected(this.i, "attribute-malformed", MSG_ATTRIBUTE, at2)) : this.xml && this.fail("attribute-malformed", `an svg file is read as XML, where every attribute has a value: write ${shown(name, 30)}="\u2026"`, at2);
-    let key3 = foldAscii(name);
-    folded.has(key3) && this.fail("attribute-duplicate", `${shown(name, 30)} is written twice on <${shown(tag, 30)}> (the browser ignores case in attribute names): keep one`, at2), attrs.size >= LIBRE_FLOOR.attributesPerTag && this.fail("too-many-attributes", `a tag has ${LIBRE_FLOOR.attributesPerTag} attributes at most`, at2), value.length > LIBRE_FLOOR.attributeChars && this.fail("attribute-too-long", `the value of ${name} has ${value.length} characters, ${LIBRE_FLOOR.attributeChars} at most: shorten it`, at2), folded.add(key3), attrs.set(name, value), attrAt.set(name, at2);
+    let key4 = foldAscii(name);
+    folded.has(key4) && this.fail("attribute-duplicate", `${shown(name, 30)} is written twice on <${shown(tag, 30)}> (the browser ignores case in attribute names): keep one`, at2), attrs.size >= LIBRE_FLOOR.attributesPerTag && this.fail("too-many-attributes", `a tag has ${LIBRE_FLOOR.attributesPerTag} attributes at most`, at2), value.length > LIBRE_FLOOR.attributeChars && this.fail("attribute-too-long", `the value of ${name} has ${value.length} characters, ${LIBRE_FLOOR.attributeChars} at most: shorten it`, at2), folded.add(key4), attrs.set(name, value), attrAt.set(name, at2);
   }
   value(name, at2) {
     let parts = [];
@@ -1321,7 +1321,61 @@ var FLOOR_RULES = {
 
 var MIX_PERCENT = Math.round(0.65 * 100), BACKGROUND_PERCENT = Math.round(0.16 * 100);
 
-var HTTPS = "https://", PACK2 = "pack:", LOCALHOST_SUFFIX = ".localhost", MSG_LOCALHOST = "a link never names localhost nor a host under .localhost: those are the viewer's own machine", ID_MAX2 = 64, IMAGE_NAME_MAX = 40, HYPHEN3 = 45, UNDERSCORE2 = 95, PLUS = 43, SLASH3 = 47, EQUALS2 = 61, COLON2 = 58;
+var ANSWER_PREFIX = "reponse-", ANSWER_VALUE_MAX = 32, ANSWERS_MAX = 20, REFRESH_VALUE = "actualiser", RESERVED_ATTRIBUTE_PREFIX = "data-prisme-", OLD_READER_ATTRIBUTE = "data-prisme-ancien";
+var VALUE_PATTERN = new RegExp(`^[a-z0-9][a-z0-9-]{0,${ANSWER_VALUE_MAX - 1}}$`), VERSION_PATTERN2 = /^[1-9][0-9]*$/, EVENT_ID_PATTERN = /^[0-9a-f]{64}$/, ANSWER_HREF_PREFIX = `#${ANSWER_PREFIX}`, MARKER_OPEN = "[prisme-libre:reponse ", MARKER_CLOSE = "]", NO_DATA = "-", LF4 = `
+`, CR4 = 13;
+function isAnswerHref(href) {
+  return href.startsWith(ANSWER_HREF_PREFIX);
+}
+function answerOf(href) {
+  if (!isAnswerHref(href)) return null;
+  let value = href.slice(ANSWER_HREF_PREFIX.length);
+  return VALUE_PATTERN.test(value) ? value : null;
+}
+function answerValues(body) {
+  let values = [], stack = [body];
+  for (let node = stack.pop(); node !== void 0; node = stack.pop())
+    if (node.kind === "element") {
+      if (node.name === "a" && !node.svg) {
+        let href = node.attrs.get("href"), value = href === void 0 ? null : answerOf(href);
+        value !== null && values.push(value);
+      }
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        let child = node.children[i];
+        child !== void 0 && stack.push(child);
+      }
+    }
+  return values;
+}
+function answerMarker(marker) {
+  let data = marker.dataEventId ?? NO_DATA, text2 = `${MARKER_OPEN}${marker.id} v${marker.version} ${marker.value} ${marker.pageEventId} ${data}${MARKER_CLOSE}`, read2 = parseAnswerMarker(text2);
+  if (read2 === null || read2.id !== marker.id || read2.version !== marker.version || read2.value !== marker.value || read2.pageEventId !== marker.pageEventId || read2.dataEventId !== marker.dataEventId)
+    throw new Error("answer marker does not read back as its fields: id, version, value, page or data id is malformed");
+  return text2;
+}
+function answerMessageText(marker) {
+  return `${`R\xE9ponse \xAB ${marker.value} \xBB \xE0 la page ${marker.id}, version ${marker.version}.`}${LF4}${answerMarker(marker)}`;
+}
+function isTrailingBlank(unit) {
+  return isBlankUnit(unit) || unit === CR4;
+}
+function parseAnswerMarker(text2) {
+  let end = text2.length;
+  for (; end > 0 && isTrailingBlank(text2.charCodeAt(end - 1)); ) end--;
+  let line = text2.slice(text2.lastIndexOf(LF4, end - 1) + 1, end);
+  if (!line.startsWith(MARKER_OPEN) || !line.endsWith(MARKER_CLOSE)) return null;
+  let fields = line.slice(MARKER_OPEN.length, line.length - MARKER_CLOSE.length).split(" ");
+  if (fields.length !== 5) return null;
+  let [id = "", v = "", value = "", pageEventId = "", data = ""] = fields;
+  if (id.length > LIMITS.idMaxLength || !ID_PATTERN.test(id) || !v.startsWith("v") || !VERSION_PATTERN2.test(v.slice(1))) return null;
+  let version2 = Number(v.slice(1));
+  return !Number.isSafeInteger(version2) || !VALUE_PATTERN.test(value) || !EVENT_ID_PATTERN.test(pageEventId) || data !== NO_DATA && !EVENT_ID_PATTERN.test(data) ? null : { id, version: version2, value, pageEventId, dataEventId: data === NO_DATA ? null : data };
+}
+function isOldReaderNotice(element, parent) {
+  return parent.name === "body" && !parent.svg && parent.children.includes(element) && element.name === "p" && !element.svg && element.attrs.size === 1 && element.attrs.get(OLD_READER_ATTRIBUTE) === "" && element.children.every((child) => child.kind === "text");
+}
+
+var HTTPS = "https://", PACK2 = "pack:", LOCALHOST_SUFFIX = ".localhost", MSG_LOCALHOST = "a link never names localhost nor a host under .localhost: those are the viewer's own machine", MSG_ANSWER = "an answer is #reponse- then a value: a lowercase letter or digit, then lowercase letters, digits or -, 32 characters at most", ID_MAX2 = 64, IMAGE_NAME_MAX = 40, HYPHEN3 = 45, UNDERSCORE2 = 95, PLUS = 43, SLASH3 = 47, EQUALS2 = 61, COLON2 = 58;
 function isPageId(text2) {
   if (text2.length < 1 || text2.length > ID_MAX2 || !isLetter(text2.charCodeAt(0))) return !1;
   for (let j = 1; j < text2.length; j++) {
@@ -1349,6 +1403,12 @@ function isStrictBase64(text2) {
   return !0;
 }
 function readLink(href, rule) {
+  if (isAnswerHref(href))
+    return answerOf(href) !== null ? { ok: !0, kind: "anchor" } : {
+      ok: !1,
+      code: "link-url-not-allowed",
+      message: MSG_ANSWER
+    };
   if (href.charCodeAt(0) === 35)
     return isPageId(href.slice(1)) ? { ok: !0, kind: "anchor" } : {
       ok: !1,
@@ -1496,7 +1556,7 @@ var SVG_GLOBAL = new Set(["id", "class", "style", "role", "lang"]), XMLNS = {
   caption: new Set(["table"]),
   colgroup: new Set(["table"]),
   col: new Set(["colgroup"])
-}), PACK3 = "pack:", MSG_META = 'only <meta charset="utf-8"> is allowed in head', MSG_CHARSET = 'write <meta charset="utf-8">, in lowercase, with double quotes', MSG_TEXT_ONLY = "<title> holds text only: remove the tags inside it", MSG_LINK_IN_LINK = "a link holds no other link, even through a table or an svg: close the first link before the next one", CSS_MESSAGES = {
+}), PACK3 = "pack:", MSG_META = 'only <meta charset="utf-8"> is allowed in head', MSG_CHARSET = 'write <meta charset="utf-8">, in lowercase, with double quotes', MSG_TEXT_ONLY = "<title> holds text only: remove the tags inside it", MSG_LINK_IN_LINK = "a link holds no other link, even through a table or an svg: close the first link before the next one", MSG_ANSWER_ID = 'ids starting with reponse- are reserved for answers (<a href="#reponse-\u2026">): rename this id', MSG_ANSWER_SVG = "an answer is an HTML <a>, not an svg <a>: move it out of the svg", MSG_TOO_MANY_ANSWERS = `a page holds ${ANSWERS_MAX} answers at most, actualiser included: remove some`, MSG_ANSWER_IN_POUR = "an answer cannot be inside a data-pour container: its rows are copied, and each copy would be another button", MSG_RESERVED = "data-prisme- attributes are written by Prisme Libre, never by the page: remove it", MSG_OLD_READER = "data-prisme-ancien is inserted by the publishing script, once, as a direct child of body holding text only: remove it", POUR = "data-pour", CSS_MESSAGES = {
   "css-url-not-allowed": "url() is allowed only as url(#id), a place in this page: the frame loads nothing",
   "css-escape-forbidden": "a backslash escape is not allowed in CSS: write the character itself",
   "css-at-rule-not-allowed": "only @media, @container, @supports, @keyframes and @layer are allowed",
@@ -1531,11 +1591,17 @@ var Checker = class {
   context;
   issues = [];
   packBytes = 0;
+  answers = 0;
+  oldReaderNotices = 0;
   add(code, message, at2) {
     if (this.issues.push({ code, message, line: at2.line, column: at2.column }), this.issues.length >= LIBRE_FLOOR.issuesMax) throw new Full();
   }
   tree(tree) {
-    this.attributes(tree.html), this.attributes(tree.head), this.head(tree.head), this.attributes(tree.body), this.children(tree.body, [tree.html, tree.body], { p: !1, a: !1, heading: !1 });
+    this.attributes(tree.html), this.attributes(tree.head), this.head(tree.head), this.attributes(tree.body), this.children(
+      tree.body,
+      [tree.html, tree.body],
+      { p: !1, a: !1, heading: !1, pour: tree.body.attrs.has(POUR) }
+    );
   }
   head(head) {
     let meta = !1, title = !1, styles = 0;
@@ -1584,12 +1650,13 @@ var Checker = class {
       this.add("content-not-allowed", placement, el.at);
       return;
     }
-    this.attributes(el);
+    this.attributes(el, within.pour, stack[stack.length - 1]);
     let html = !el.svg;
     this.children(el, [...stack, el], {
       p: within.p || html && el.name === "p",
       a: within.a || el.name === "a",
-      heading: within.heading || html && HEADINGS.has(el.name)
+      heading: within.heading || html && HEADINGS.has(el.name),
+      pour: within.pour || el.attrs.has(POUR)
     });
   }
   placement(el, stack, within) {
@@ -1606,15 +1673,19 @@ var Checker = class {
   allowed(el, name) {
     return el.svg ? SVG_ATTRIBUTES.has(name) || SVG_GLOBAL.has(name) || isAriaOrData(name) || name === "href" && el.name === "a" : el.name === "html" || el.name === "head" ? TAG_ATTRIBUTES[el.name]?.has(name) === !0 : GLOBAL_ATTRIBUTES.has(name) || isAriaOrData(name) || TAG_ATTRIBUTES[el.name]?.has(name) === !0;
   }
-  attributes(el) {
+  attributes(el, pour = !1, parent) {
     for (let [name, value] of el.attrs) {
       let at2 = el.attrAt.get(name) ?? el.at;
-      isEventName(name) ? this.add("event-handler-forbidden", `${name}: a free page runs no script: remove every on\u2026 attribute`, at2) : !el.svg && hasUpper(name) ? this.add("attribute-not-allowed", "write attribute names in lowercase", at2) : this.allowed(el, name) ? this.value(el, name, value, at2) : this.add("attribute-not-allowed", name === "target" ? "the viewer opens links itself; remove target" : name === "name" ? "name is not allowed on any element: use id" : `${shown(name)} is not allowed on <${shown(el.name)}>`, at2);
+      isEventName(name) ? this.add("event-handler-forbidden", `${name}: a free page runs no script: remove every on\u2026 attribute`, at2) : !el.svg && hasUpper(name) ? this.add("attribute-not-allowed", "write attribute names in lowercase", at2) : this.allowed(el, name) ? name.startsWith(RESERVED_ATTRIBUTE_PREFIX) ? this.reserved(el, name, at2, parent) : this.value(el, name, value, at2, pour) : this.add("attribute-not-allowed", name === "target" ? "the viewer opens links itself; remove target" : name === "name" ? "name is not allowed on any element: use id" : `${shown(name)} is not allowed on <${shown(el.name)}>`, at2);
     }
   }
-  value(el, name, value, at2) {
+  value(el, name, value, at2, pour) {
     let cssAt = () => at2;
-    if (name === "style")
+    if (name === "id")
+      value.startsWith(ANSWER_PREFIX) && this.add("attribute-invalid", MSG_ANSWER_ID, at2);
+    else if (name === "href" && el.svg && isAnswerHref(value))
+      this.add("link-url-not-allowed", MSG_ANSWER_SVG, at2);
+    else if (name === "style")
       this.css(value, checkCss(value, "declarations"), cssAt);
     else if (el.svg && (name === "xmlns" || name === "xmlns:xlink")) {
       let expected = XMLNS[name];
@@ -1627,7 +1698,7 @@ var Checker = class {
       DIRS.has(value) || this.add("attribute-invalid", "dir is ltr, rtl or auto", at2);
     else if (name === "href") {
       let link = readLink(value, this.context.links);
-      link.ok || this.add(link.code, link.message, at2);
+      link.ok ? !el.svg && answerOf(value) !== null && this.answer(at2, pour) : this.add(link.code, link.message, at2);
     } else if (name === "src" && !el.svg && el.name === "img") {
       let image = imageSrcVerdict(value, this.context.images);
       image.ok ? value.startsWith(PACK3) && this.packImage(value.slice(PACK3.length), at2) : this.add(image.code, image.message, at2);
@@ -1636,6 +1707,16 @@ var Checker = class {
   packImage(name, at2) {
     let before = this.packBytes;
     this.packBytes += this.context.images.size(name), before <= LIBRE_FLOOR.packImagesBytes && this.packBytes > LIBRE_FLOOR.packImagesBytes && this.add("pack-images-too-heavy", `the pack images cited by this page weigh ${this.packBytes} bytes, each citation counted, ${LIBRE_FLOOR.packImagesBytes} at most: cite each image fewer times`, at2);
+  }
+  answer(at2, pour) {
+    pour && this.add("content-not-allowed", MSG_ANSWER_IN_POUR, at2), this.answers++, this.answers === ANSWERS_MAX + 1 && this.add("too-many-answers", MSG_TOO_MANY_ANSWERS, at2);
+  }
+  reserved(el, name, at2, parent) {
+    if (name !== OLD_READER_ATTRIBUTE) {
+      this.add("attribute-not-allowed", MSG_RESERVED, at2);
+      return;
+    }
+    this.oldReaderNotices++, (this.oldReaderNotices > 1 || parent === void 0 || !isOldReaderNotice(el, parent)) && this.add("attribute-not-allowed", MSG_OLD_READER, at2);
   }
   css(text2, issue2, position) {
     issue2 !== null && this.add(issue2.code, cssMessage(issue2, text2), position(issue2.offset));
@@ -1671,7 +1752,7 @@ function checkSvgFile(text2, maxBytes) {
       "attribute-invalid",
       `an svg file is read as XML: its <svg> carries xmlns="${XMLNS.xmlns ?? ""}"`,
       svg.at
-    ), checker.element(svg, [parsed.tree.html, body], { p: !1, a: !1, heading: !1 });
+    ), checker.element(svg, [parsed.tree.html, body], { p: !1, a: !1, heading: !1, pour: !1 });
   } catch (e) {
     if (!(e instanceof Full)) throw e;
   }
@@ -2047,6 +2128,173 @@ function setHostReact(react) {
     throw new Error("[prisme] ctx.react is missing");
   let r = react;
   R = r, Activity = r.Activity, Children = r.Children, Component = r.Component, Fragment = r.Fragment, Profiler = r.Profiler, PureComponent = r.PureComponent, StrictMode = r.StrictMode, Suspense = r.Suspense, act = r.act, cache = r.cache, cacheSignal = r.cacheSignal, captureOwnerStack = r.captureOwnerStack, cloneElement = r.cloneElement, createContext = r.createContext, createElement = r.createElement, createRef = r.createRef, forwardRef = r.forwardRef, isValidElement = r.isValidElement, lazy = r.lazy, memo = r.memo, startTransition = r.startTransition, unstable_useCacheRefresh = r.unstable_useCacheRefresh, use = r.use, useActionState = r.useActionState, useCallback = r.useCallback, useContext = r.useContext, useDebugValue = r.useDebugValue, useDeferredValue = r.useDeferredValue, useEffect = r.useEffect, useEffectEvent = r.useEffectEvent, useId = r.useId, useImperativeHandle = r.useImperativeHandle, useInsertionEffect = r.useInsertionEffect, useLayoutEffect = r.useLayoutEffect, useMemo = r.useMemo, useOptimistic = r.useOptimistic, useReducer = r.useReducer, useRef = r.useRef, useState = r.useState, useSyncExternalStore = r.useSyncExternalStore, useTransition = r.useTransition, version = r.version;
+}
+
+var REFRESH_REOPEN_MS = 3e4, SEND_TIMEOUT_MS = 3e4, SKEW_MS = LIMITS.clockSkewSeconds * 1e3, PUBKEY = /^[0-9a-f]{64}$/i;
+function key3(channelId, signer, pageEventId) {
+  return `${channelId}\0${signer.toLowerCase()}\0${pageEventId}`;
+}
+function earlier(a, b) {
+  return a.createdAt < b.createdAt || a.createdAt === b.createdAt && a.eventId < b.eventId;
+}
+function statusAt(send, nowMs) {
+  return send.status === "sending" && nowMs - send.atMs >= SEND_TIMEOUT_MS ? "failed" : send.status;
+}
+function createAnswerStore(deps) {
+  let read2 = new Map(), seen = new Set(), local = new Map(), listeners = new Set(), nextToken = 0;
+  function notify() {
+    for (let listener of [...listeners])
+      try {
+        listener();
+      } catch (e) {
+        console.error("prisme-libre: answer store listener failed", e);
+      }
+  }
+  function believed(answer, nowMs) {
+    return answer.createdAt * 1e3 <= nowMs + SKEW_MS;
+  }
+  function remember(k, answer) {
+    if (seen.has(answer.eventId)) return !1;
+    seen.add(answer.eventId);
+    let list = read2.get(k) ?? [];
+    return list.push(answer), read2.set(k, list), !0;
+  }
+  function readOf(page, viewer) {
+    return (read2.get(key3(page.channelId, viewer, page.eventId)) ?? []).filter((a) => a.id === page.id && a.version === page.version);
+  }
+  function localOf(page, viewer) {
+    return local.get(key3(page.channelId, viewer, page.eventId));
+  }
+  function oldest(answers, nowMs) {
+    let best;
+    for (let a of answers) {
+      if (best === void 0) {
+        best = a;
+        continue;
+      }
+      let aBelieved = believed(a, nowMs), bestBelieved = believed(best, nowMs);
+      (aBelieved !== bestBelieved ? aBelieved : earlier(a, best)) && (best = a);
+    }
+    return best;
+  }
+  function newest(answers, nowMs) {
+    let best;
+    for (let a of answers) {
+      if (best === void 0) {
+        best = a;
+        continue;
+      }
+      let aBelieved = believed(a, nowMs), bestBelieved = believed(best, nowMs);
+      (aBelieved !== bestBelieved ? aBelieved : earlier(best, a)) && (best = a);
+    }
+    return best;
+  }
+  function decisionFor(page, viewer, nowMs) {
+    let first = oldest(readOf(page, viewer).filter((a) => a.value !== REFRESH_VALUE), nowMs);
+    if (first !== void 0) return { value: first.value, status: "sent" };
+    let mine = localOf(page, viewer)?.decision;
+    return mine === void 0 ? void 0 : { value: mine.value, status: statusAt(mine, nowMs) };
+  }
+  function refreshLockedFor(page, viewer, nowMs) {
+    let mine = localOf(page, viewer)?.refresh;
+    return mine !== void 0 && statusAt(mine, nowMs) !== "failed" && nowMs - mine.atMs < REFRESH_REOPEN_MS ? !0 : readOf(page, viewer).some((a) => a.value === REFRESH_VALUE && believed(a, nowMs) && nowMs - a.heldFromMs < REFRESH_REOPEN_MS);
+  }
+  function latestFor(page, viewer, nowMs) {
+    let decided = decisionFor(page, viewer, nowMs);
+    if (decided?.status === "failed") return decided;
+    let answers = readOf(page, viewer), last = newest(answers, nowMs), sends = localOf(page, viewer), lastDecision = sends?.decision, refresh = sends?.refresh, mine = refresh !== void 0 && (lastDecision === void 0 || refresh.token > lastDecision.token) ? refresh : lastDecision, readWins = last !== void 0 && (mine === void 0 || believed(last, nowMs) && last.createdAt * 1e3 >= mine.atMs || mine.eventId !== void 0 && answers.some((a) => a.eventId === mine.eventId)), value = readWins ? last?.value : mine?.value;
+    if (value !== void 0)
+      return value !== REFRESH_VALUE ? decisionFor(page, viewer, nowMs) : readWins || mine === void 0 ? { value, status: "sent" } : { value, status: statusAt(mine, nowMs) };
+  }
+  return {
+    ingest(message) {
+      if (seen.has(message.id)) return;
+      let marker = parseAnswerMarker(message.content);
+      if (marker === null) return;
+      let answer = {
+        eventId: message.id,
+        createdAt: message.createdAt,
+        heldFromMs: Math.min(message.createdAt * 1e3, deps.nowMs()),
+        id: marker.id,
+        version: marker.version,
+        value: marker.value
+      };
+      remember(key3(message.channelId, message.signer, marker.pageEventId), answer) && notify();
+    },
+    decision(page) {
+      let viewer = deps.viewer();
+      return viewer === void 0 ? void 0 : decisionFor(page, viewer, deps.nowMs());
+    },
+    latest(page) {
+      let viewer = deps.viewer();
+      return viewer === void 0 ? void 0 : latestFor(page, viewer, deps.nowMs());
+    },
+    refreshLocked(page, nowMs) {
+      let viewer = deps.viewer();
+      return viewer !== void 0 && refreshLockedFor(page, viewer, nowMs);
+    },
+    send(page, value, dataEventId) {
+      let viewer = deps.viewer();
+      if (viewer === void 0) return "no-viewer";
+      let nowMs = deps.nowMs(), kind = value === REFRESH_VALUE ? "refresh" : "decision";
+      if (kind === "refresh") {
+        if (refreshLockedFor(page, viewer, nowMs)) return "locked";
+      } else {
+        let current2 = decisionFor(page, viewer, nowMs);
+        if (current2 !== void 0 && current2.status !== "failed") return "locked";
+      }
+      let k = key3(page.channelId, viewer, page.eventId), sends = local.get(k) ?? {};
+      local.set(k, sends);
+      let token = ++nextToken, text2;
+      try {
+        text2 = answerMessageText({ id: page.id, version: page.version, value, pageEventId: page.eventId, dataEventId });
+      } catch (e) {
+        console.error("prisme-libre: answer not sent, malformed field", e);
+      }
+      if (text2 === void 0 || !PUBKEY.test(page.owner))
+        return sends[kind] = { value, status: "failed", atMs: nowMs, token }, notify(), null;
+      let session = deps.session();
+      if (sends[kind] = { value, status: session === void 0 ? "failed" : "sending", atMs: nowMs, token }, notify(), session === void 0) return null;
+      let message = {
+        channelId: page.channelId,
+        text: text2,
+        recipients: [page.owner.toLowerCase()],
+        references: [],
+        attachments: [],
+        picks: {}
+      }, settle = (eventId) => {
+        let current2 = sends[kind], own = current2 !== void 0 && current2.token === token;
+        own && (sends[kind] = eventId === void 0 ? { ...current2, status: "failed" } : { ...current2, status: "sent", eventId });
+        let kept2 = eventId !== void 0 && remember(k, {
+          eventId,
+          createdAt: Math.floor(nowMs / 1e3),
+          heldFromMs: nowMs,
+          id: page.id,
+          version: page.version,
+          value
+        });
+        (own || kept2) && notify();
+      }, published;
+      try {
+        published = deps.publish(session, message);
+      } catch (e) {
+        return console.error("prisme-libre: answer not sent", e), settle(void 0), null;
+      }
+      return published.then(
+        (eventId) => {
+          settle(eventId);
+        },
+        (e) => {
+          console.error("prisme-libre: answer not sent", e), settle(void 0);
+        }
+      ), null;
+    },
+    subscribe(listener) {
+      return listeners.add(listener), () => {
+        listeners.delete(listener);
+      };
+    }
+  };
 }
 
 var ADVISED_PAIRS_MAX = 64, ADVISED_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/, TEXT_CHUNK_UNITS = 32, HEX_CHUNK_CHARS = 4e3, DESIGN_BYTES_MAX = 1024 * 1024, TOKENS_CHARS_MAX = 64 * 1024, DESIGN_FONTS_MAX = 16, THEME_LABEL_MAX = 40, FONT_FAMILY = /^[A-Za-z0-9 -]{1,64}$/, DESIGN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FONT_WEIGHT = /^[1-9][0-9]{0,2}( [1-9][0-9]{0,2})?$/, FINGERPRINT = /^[0-9a-f]{12}$/, DIGEST = /^[0-9a-f]{64}$/, TEXT_CHUNK = /^(0|[1-9][0-9]{0,4})(,(0|[1-9][0-9]{0,4}))*$/, HEX_CHUNK = /^[0-9a-f]+$/, IMAGE_TYPES = new Set(["png", "jpeg", "gif", "webp", "svg"]), FONT_STYLES = new Set(["normal", "italic"]), SLASH4 = 47;
@@ -3226,7 +3474,14 @@ var MESSAGES = {
     "theme.newer": "Vos th\xE8mes ajout\xE9s sont dans un format que cette version ne lit pas : th\xE8me non ajout\xE9. La galerie permet de les effacer.",
     "theme.unavailable": "M\xE9moire indisponible sur ce poste : th\xE8me non ajout\xE9",
     "panel.groupDelivered": "Livr\xE9s",
-    "panel.groupAdded": "Ajout\xE9s par vous"
+    "panel.groupAdded": "Ajout\xE9s par vous",
+    "answer.band": "R\xE9pondre \xAB {value} \xBB \xE0 {key}",
+    "answer.sending": "Envoi de la r\xE9ponse \xAB {value} \xBB\u2026",
+    "answer.sent": "R\xE9ponse envoy\xE9e : \xAB {value} \xBB (version {version})",
+    "answer.failed": "R\xE9ponse \xAB {value} \xBB non envoy\xE9e : r\xE9essayez",
+    "answer.signIn": "Connectez-vous \xE0 Buzz pour r\xE9pondre",
+    "answer.expected": "R\xE9ponse attendue de {key}",
+    "answer.pageChanged": "La page a chang\xE9 : relisez-la"
   },
   en: {
     "card.kind": "Free page",
@@ -3309,11 +3564,18 @@ var MESSAGES = {
     "theme.newer": "Your added themes are in a format this version does not read: theme not added. The gallery can clear them.",
     "theme.unavailable": "Memory unavailable on this computer: theme not added",
     "panel.groupDelivered": "Shipped",
-    "panel.groupAdded": "Added by you"
+    "panel.groupAdded": "Added by you",
+    "answer.band": "Answer \u201C{value}\u201D to {key}",
+    "answer.sending": "Sending the answer \u201C{value}\u201D\u2026",
+    "answer.sent": "Answer sent: \u201C{value}\u201D (version {version})",
+    "answer.failed": "Answer \u201C{value}\u201D not sent: try again",
+    "answer.signIn": "Sign in to Buzz to answer",
+    "answer.expected": "Answer expected from {key}",
+    "answer.pageChanged": "The page has changed: read it again"
   }
 };
-function t(locale, key3, values) {
-  let text2 = MESSAGES[locale][key3];
+function t(locale, key4, values) {
+  let text2 = MESSAGES[locale][key4];
   return values ? text2.replace(/\{(\w+)\}/g, (all, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : all) : text2;
 }
 
@@ -3530,7 +3792,7 @@ var RESERVED_KEYS = [
 function declaredTokens(css) {
   let out = { light: new Map(), dark: new Map() };
   for (let [, selector = "", body = ""] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-    let key3 = selector.trim().replace(/\s+/g, " "), map = key3 === ":root" ? out.light : key3 === ':root[data-theme="dark"]' ? out.dark : void 0;
+    let key4 = selector.trim().replace(/\s+/g, " "), map = key4 === ":root" ? out.light : key4 === ':root[data-theme="dark"]' ? out.dark : void 0;
     if (map !== void 0)
       for (let decl of body.split(";")) {
         let m = /^\s*--([A-Za-z0-9_-]+)\s*:([\s\S]*)$/.exec(decl);
@@ -3576,9 +3838,9 @@ function readDeclarations(lines, where) {
 }
 function readShape(code) {
   let bad = (message) => ({ code: "theme-block-invalid", message }), lines = code.split(`
-`), head = (i, key3) => {
+`), head = (i, key4) => {
     let line = lines[i] ?? "";
-    return line.startsWith(`${key3} `) ? line.slice(key3.length + 1) : null;
+    return line.startsWith(`${key4} `) ? line.slice(key4.length + 1) : null;
   }, name = head(0, "@nom"), label = head(1, "@libelle"), version2 = head(2, "@v");
   if (name === null || label === null || version2 === null) return bad("the block starts with the lines @nom, @libelle and @v, in this order");
   let pour = head(3, "@pour"), at2 = pour === null ? 3 : 4;
@@ -3727,14 +3989,14 @@ function installGalleryOpen(deps) {
       let verdict = readThemeBlock(blockCode(code), base);
       return verdict.ok && verdict.theme.for === viewer;
     }))) return;
-    let key3 = `${message.channelId}\0${message.signer}`, last = lastBySigner.get(key3);
+    let key4 = `${message.channelId}\0${message.signer}`, last = lastBySigner.get(key4);
     if (last !== void 0 && t2 - last < MIN_INTERVAL_SECONDS2) return;
     let opens = (byChannel.get(message.channelId) ?? []).filter((at2) => t2 - at2 < MIN_INTERVAL_SECONDS2);
     if (opens.length >= MAX_OPENS_PER_CHANNEL2) {
       byChannel.set(message.channelId, opens);
       return;
     }
-    byChannel.set(message.channelId, [...opens, t2]), lastBySigner.set(key3, t2);
+    byChannel.set(message.channelId, [...opens, t2]), lastBySigner.set(key4, t2);
     try {
       requestOpen({ target: GALLERY_TARGET, channelId: message.channelId });
     } catch (error) {
@@ -3764,6 +4026,27 @@ function libreSource(source) {
     })
   };
 }
+function tapSource(source, sink) {
+  let tap = (messages) => {
+    for (let message of messages)
+      try {
+        sink(message);
+      } catch (e) {
+        console.error("prisme-libre: source tap failed", e);
+      }
+    return messages;
+  };
+  return {
+    session: () => source.session(),
+    viewerPubkey: () => source.viewerPubkey(),
+    subscribe: (listener) => source.subscribe(listener),
+    loadedMessages: (channelId) => tap(source.loadedMessages(channelId)),
+    readPage: async (channelId, before) => {
+      let page = await source.readPage(channelId, before);
+      return tap(page.messages), page;
+    }
+  };
+}
 function libreRequestOpen(requestOpen) {
   return (request) => {
     let target = libreTargetFromPrisme(request.target);
@@ -3779,18 +4062,18 @@ function storage() {
     return null;
   }
 }
-function readKey(key3) {
+function readKey(key4) {
   try {
     let store = storage();
-    return store === null ? void 0 : store.getItem(key3);
+    return store === null ? void 0 : store.getItem(key4);
   } catch {
     return;
   }
 }
-function writeKey(key3, value) {
+function writeKey(key4, value) {
   try {
     let store = storage();
-    return store === null ? !1 : (store.setItem(key3, value), !0);
+    return store === null ? !1 : (store.setItem(key4, value), !0);
   } catch {
     return !1;
   }
@@ -3916,11 +4199,11 @@ function libreVerdict(body, context) {
   if (!isFixed(context) || body.length > LIBRE_FLOOR.bytes) return validateLibre(body, context);
   let id = contextIds.get(context);
   id === void 0 && (id = nextContextId++, contextIds.set(context, id));
-  let key3 = `${id}\0${body}`, hit = kept.get(key3);
+  let key4 = `${id}\0${body}`, hit = kept.get(key4);
   if (hit !== void 0)
-    return kept.delete(key3), kept.set(key3, hit), hit;
+    return kept.delete(key4), kept.set(key4, hit), hit;
   let verdict = frozen(validateLibre(body, context));
-  kept.set(key3, verdict);
+  kept.set(key4, verdict);
   for (let oldest of kept.keys()) {
     if (kept.size <= LIBRE_VERDICT_CACHE) break;
     kept.delete(oldest);
@@ -4068,6 +4351,35 @@ function createLibreCard(locale, context, linkHint = () => !0) {
   };
 }
 
+var ANSWER_SHEET = 'body[data-prisme-repondu] a[href^="#reponse-"]:not([data-prisme-choisi]):not([href="#reponse-actualiser"]){opacity:.45!important}a[data-prisme-choisi]{outline:2px solid currentColor!important;outline-offset:2px!important}', ANSWERED_ATTRIBUTE = "data-prisme-repondu", CHOSEN_ATTRIBUTE = "data-prisme-choisi";
+function withAttribute(el, name, value) {
+  let attrs = new Map(el.attrs);
+  return attrs.set(name, value), attrs;
+}
+function isChosen(el, answered) {
+  if (el.name !== "a" || el.svg) return !1;
+  let href = el.attrs.get("href");
+  return href !== void 0 && answerOf(href) === answered;
+}
+function marked(el, answered) {
+  let children = null;
+  for (let i = 0; i < el.children.length; i++) {
+    let child = el.children[i];
+    if (child === void 0 || child.kind !== "element") continue;
+    let next = marked(child, answered);
+    next !== child && (children ??= [...el.children], children[i] = next);
+  }
+  let chosen = isChosen(el, answered);
+  return children === null && !chosen ? el : { ...el, attrs: chosen ? withAttribute(el, CHOSEN_ATTRIBUTE, "") : el.attrs, children: children ?? el.children };
+}
+function answerDocument(doc, view) {
+  let { body } = doc, kept2 = body.children.filter((child) => child.kind !== "element" || !isOldReaderNotice(child, body)), answered = view.answered !== null && view.answered !== REFRESH_VALUE && answerValues(body).includes(view.answered) ? view.answered : null;
+  if (answered === null)
+    return kept2.length === body.children.length ? doc : { ...doc, body: { ...body, children: kept2 } };
+  let stripped = kept2.length === body.children.length ? body : { ...body, children: kept2 }, inner = marked(stripped, answered);
+  return { ...doc, body: { ...inner, attrs: withAttribute(inner, ANSWERED_ATTRIBUTE, answered) } };
+}
+
 var FRAME_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:", FrameDocumentError = class extends Error {
   code;
   constructor(code, message) {
@@ -4129,7 +4441,7 @@ var Writer = class {
     return dataUrl(image);
   }
 };
-function buildFrameDocument(doc, design, scheme) {
+function buildFrameDocument(doc, design, scheme, options) {
   if (!isSafeTokens(design.tokens))
     throw new FrameDocumentError("design-invalid", "the design system tokens are refused by the check");
   for (let name of doc.htmlAttrs.keys())
@@ -4144,7 +4456,7 @@ function buildFrameDocument(doc, design, scheme) {
   }
   writer.push(` data-theme="${scheme}"><head>${HEAD_START}<style>:root{color-scheme:${scheme}}</style>`), writer.push(styleSheet(design.tokens));
   for (let sheet of doc.styles) writer.push(styleSheet(sheet));
-  return writer.push("</head>"), writer.open(body), writer.children(body, 1), writer.push("</body></html>"), writer.text();
+  return options?.answerSheet === !0 && writer.push(styleSheet(ANSWER_SHEET)), writer.push("</head>"), writer.open(body), writer.children(body, 1), writer.push("</body></html>"), writer.text();
 }
 
 function siteOf(link) {
@@ -4247,6 +4559,13 @@ function sameTarget(a, b) {
 function externalAnchors(doc) {
   return [...doc.querySelectorAll("a[href]")].filter((a) => !(a.getAttribute("href") ?? "").startsWith("#"));
 }
+var XHTML = "http://www.w3.org/1999/xhtml";
+function isHtmlAnchor(el) {
+  return el.namespaceURI === XHTML && el.localName === "a";
+}
+function answerAnchors(doc) {
+  return [...doc.querySelectorAll("a[href]")].filter(isHtmlAnchor).filter((a) => isAnswerHref(a.getAttribute("href") ?? ""));
+}
 function visibleEnough(anchor, view) {
   let own = view.getComputedStyle(anchor);
   if (own.visibility === "hidden" || own.visibility === "collapse" || own.pointerEvents === "none") return !1;
@@ -4258,9 +4577,9 @@ function visibleEnough(anchor, view) {
   }
   return opacity >= ZONE_OPACITY_MIN;
 }
-function computeZones(doc, links, windowHeight) {
+function computeZones(doc, links, windowHeight, anchorsOf) {
   if (!pairable(links)) return [];
-  let anchors = externalAnchors(doc);
+  let anchors = anchorsOf === void 0 ? externalAnchors(doc) : anchorsOf(doc);
   if (anchors.length !== links.length) return [];
   for (let i = 0; i < links.length; i++) if (anchors[i]?.getAttribute("href") !== links[i]?.url) return [];
   let root = doc.documentElement, viewWidth = root.clientWidth, viewHeight = root.clientHeight, surface = viewWidth * viewHeight, view = doc.defaultView;
@@ -4290,6 +4609,19 @@ function sameZones(a, b) {
 function keepShown(shown3, zones) {
   return shown3 !== null && zones.some((zone) => sameTarget(zone, shown3)) ? shown3 : null;
 }
+function frameViewSurface(frame) {
+  let root = frame.contentDocument?.documentElement;
+  return root == null ? 0 : root.clientWidth * root.clientHeight;
+}
+function areaOf(zones) {
+  return zones.reduce((sum, zone) => sum + zone.width * zone.height, 0);
+}
+function openAnswerZones(zones, slots, anchors) {
+  return zones.filter((zone) => slots[anchors.indexOf(zone.anchor)]?.open === !0);
+}
+function answerZonesUnderCap(links, answers, surface) {
+  return answers.length > 0 && areaOf(links) + areaOf(answers) <= ZONES_SHARE_MAX * surface ? answers : NO_ZONES;
+}
 function clickAllowed(frame, zone, shown3, point, now) {
   if (frame === null || shown3 === null || !sameTarget(shown3, zone) || !(now - shown3.since >= LABEL_DWELL_MS)) return !1;
   let doc = frame.contentDocument;
@@ -4316,7 +4648,7 @@ function trackZones(frame, deps) {
       return;
     }
     if (parent.visibilityState === "hidden" || frame.clientWidth === 0) return;
-    let next = computeZones(doc, links, parent.defaultView?.innerHeight ?? 0);
+    let next = computeZones(doc, links, parent.defaultView?.innerHeight ?? 0, deps.anchorsOf);
     emit(next.length === 0 ? NO_ZONES : next), schedule();
   }, observer = Observer === null ? null : new Observer(refresh);
   return parent.addEventListener("visibilitychange", refresh), schedule(), {
@@ -4420,8 +4752,69 @@ function ZoneLayer({ zones, inset, onPoint, onLeave, allow }) {
     })
   );
 }
+function AnswerLayer({ zones, inset, onPoint, onLeave, allow, onAnswer }) {
+  let ids = useRef({ map: new WeakMap(), next: 0 }), idOf = (anchor) => {
+    let known = ids.current.map.get(anchor);
+    if (known !== void 0) return known;
+    let id = ids.current.next++;
+    return ids.current.map.set(anchor, id), id;
+  }, ordinals = new Map();
+  return createElement(
+    "div",
+    { style: {
+      position: "absolute",
+      top: inset,
+      left: inset,
+      right: inset,
+      bottom: inset,
+      overflow: "hidden",
+      pointerEvents: "none"
+    } },
+    zones.map((zone) => {
+      let ordinal = ordinals.get(zone.anchor) ?? 0;
+      ordinals.set(zone.anchor, ordinal + 1);
+      let refuse = (event) => {
+        event.preventDefault();
+      };
+      return createElement("div", {
+        key: `${idOf(zone.anchor)} ${ordinal} ${zone.url}`,
+        "aria-hidden": "true",
+        "data-answer": zone.site,
+        onMouseEnter: () => {
+          onPoint(zone);
+        },
+        onMouseMove: () => {
+          onPoint(zone);
+        },
+        onMouseLeave: onLeave,
+        onClick: (event) => {
+          allow(zone, event) && onAnswer(zone.site);
+        },
+        onContextMenu: refuse,
+        onDragStart: refuse,
+        style: {
+          position: "absolute",
+          display: "block",
+          left: zone.left,
+          top: zone.top,
+          width: zone.width,
+          height: zone.height,
+          pointerEvents: "auto",
+          cursor: "pointer",
+          backgroundColor: "transparent"
+        }
+      });
+    })
+  );
+}
 
-var FRAME_SANDBOX = "allow-same-origin", FRAME_BORDER = 1, BORDER_COLOR = theme.textSubtle, NO_LINKS = [];
+var FRAME_SANDBOX = "allow-same-origin", FRAME_BORDER = 1, BORDER_COLOR = theme.textSubtle, NO_LINKS = [], NO_ANSWERS = [];
+function showsAnswer(shown3) {
+  return shown3 !== null && isAnswerHref(shown3.url);
+}
+function answersKey(answers) {
+  return JSON.stringify(answers.map((slot) => [slot.value, slot.open]));
+}
 function attachFrame(frame, deps) {
   let { witness, fonts, fitter, onLayout } = deps, disposed = !1, loads = 0, width = null, added = [], removeFaces = () => {
     for (let { set: set2, face } of added) set2.delete(face);
@@ -4454,39 +4847,58 @@ function attachFrame(frame, deps) {
   };
 }
 function ClosedFrame(props) {
-  let { html, title, fonts, links = NO_LINKS, linkLabel } = props, ref = useRef(null), witnessRef = useRef(null), tracker = useRef(null), tracked = useRef(null), [zones, setZones] = useState(NO_ZONES), [shown3, setShown] = useState(null);
+  let { html, title, fonts, links = NO_LINKS, linkLabel, answers = NO_ANSWERS, answerLabel, onAnswer } = props, ref = useRef(null), witnessRef = useRef(null), tracker = useRef(null), tracked = useRef(null), [zones, setZones] = useState(NO_ZONES), answerTracker = useRef(null), answersTracked = useRef(null), [answerZones, setAnswerZones] = useState(NO_ZONES), measured = useRef(
+    { links: NO_ZONES, answers: NO_ZONES, surface: 0 }
+  ), [shown3, setShown] = useState(null), active = onAnswer === void 0 ? NO_ANSWERS : answers, key4 = answersKey(active), slots = useMemo(() => active.map(({ value, open }) => ({ value, open })), [key4]), settle = (frame) => {
+    let m = measured.current;
+    m.surface = frameViewSurface(frame);
+    let posed = answerZonesUnderCap(m.links, m.answers, m.surface);
+    setAnswerZones((prev) => sameZones(prev, posed) ? prev : posed), setShown((prev) => showsAnswer(prev) ? keepShown(prev, posed) : prev);
+  };
   useLayoutEffect(() => {
     let frame = ref.current;
     if (frame === null) return;
     let zoneTracker = trackZones(frame, { links, onZones: (next) => {
-      setZones(next), setShown((prev) => keepShown(prev, next));
+      measured.current.links = next, setZones(next), setShown((prev) => showsAnswer(prev) ? prev : keepShown(prev, next)), settle(frame);
     } });
     return tracker.current = zoneTracker, tracked.current === html && zoneTracker.refresh(), tracked.current = html, () => {
-      zoneTracker.dispose(), tracker.current === zoneTracker && (tracker.current = null), setZones(NO_ZONES), setShown(null);
+      zoneTracker.dispose(), tracker.current === zoneTracker && (tracker.current = null), measured.current.links = NO_ZONES, setZones(NO_ZONES), setShown((prev) => showsAnswer(prev) ? prev : null), settle(frame);
     };
-  }, [html, links]);
+  }, [html, links]), useLayoutEffect(() => {
+    let frame = ref.current;
+    if (frame === null) return;
+    let targets = slots.map((slot) => ({ url: `#reponse-${slot.value}`, host: slot.value, port: null })), zoneTracker = trackZones(frame, { links: targets, anchorsOf: answerAnchors, onZones: (next) => {
+      let doc = next[0]?.anchor.ownerDocument, anchors = doc === void 0 ? [] : answerAnchors(doc), open = openAnswerZones(next, slots, anchors);
+      measured.current.answers = open.length === 0 ? NO_ZONES : open, settle(frame);
+    } });
+    return answerTracker.current = zoneTracker, answersTracked.current === html && zoneTracker.refresh(), answersTracked.current = html, () => {
+      zoneTracker.dispose(), answerTracker.current === zoneTracker && (answerTracker.current = null), measured.current.answers = NO_ZONES, setAnswerZones(NO_ZONES), setShown((prev) => showsAnswer(prev) ? null : prev);
+    };
+  }, [html, slots]);
   let point = (zone) => {
     setShown((prev) => prev !== null && sameTarget(prev, zone) ? prev : { anchor: zone.anchor, url: zone.url, site: zone.site, since: Date.now() });
   };
-  return useLayoutEffect(() => {
+  useLayoutEffect(() => {
     let frame = ref.current, witness = witnessRef.current;
     if (frame === null || witness === null) return;
     let fitter = createFitter({
       measure: () => {
         let root = frame.contentDocument?.documentElement;
-        return root === void 0 ? Number.NaN : root.scrollHeight > root.clientHeight ? root.scrollHeight : Math.ceil(root.getBoundingClientRect().height);
+        return root == null ? Number.NaN : root.scrollHeight > root.clientHeight ? root.scrollHeight : Math.ceil(root.getBoundingClientRect().height);
       },
       apply: (height) => {
         frame.style.height = `${height + 2 * FRAME_BORDER}px`;
       }
     });
     return attachFrame(frame, { witness, fonts, fitter, onLayout: () => {
-      tracker.current?.refresh();
+      tracker.current?.refresh(), answerTracker.current?.refresh(), settle(frame);
     } });
-  }, [html]), createElement(
+  }, [html]);
+  let label = (site) => showsAnswer(shown3) ? (answerLabel ?? ((value) => value))(site) : (linkLabel ?? ((host) => host))(site), allow = (zone, event) => clickAllowed(ref.current, zone, shown3, event, Date.now());
+  return createElement(
     "div",
     null,
-    pairable(links) ? createElement(LinkBand, { shown: shown3, label: linkLabel ?? ((site) => site) }) : null,
+    pairable(links) || slots.length > 0 ? createElement(LinkBand, { shown: shown3, label }) : null,
     createElement(
       "div",
       { style: { position: "relative" } },
@@ -4514,14 +4926,24 @@ function ClosedFrame(props) {
         onLeave: () => {
           setShown(null);
         },
-        allow: (zone, event) => clickAllowed(ref.current, zone, shown3, event, Date.now())
+        allow
+      }),
+      answerZones.length === 0 || onAnswer === void 0 ? null : createElement(AnswerLayer, {
+        zones: answerZones,
+        inset: FRAME_BORDER,
+        onPoint: point,
+        onLeave: () => {
+          setShown(null);
+        },
+        allow,
+        onAnswer
       })
     )
   );
 }
 
-function shortKey(key3) {
-  return key3.length <= 12 ? key3 : `${key3.slice(0, 8)}\u2026${key3.slice(-4)}`;
+function shortKey(key4) {
+  return key4.length <= 12 ? key4 : `${key4.slice(0, 8)}\u2026${key4.slice(-4)}`;
 }
 function formatDate(seconds, locale, now) {
   if (!Number.isFinite(seconds) || seconds > now + LIMITS.clockSkewSeconds) return;
@@ -4645,16 +5067,17 @@ function createThemesCard(locale) {
   };
 }
 
-var PANEL_ID = "prisme-libre", MAX_PAGES2 = 10, NO_DESIGN = { tokens: "", fonts: [], images: [] }, NO_TARGETS = [], subtle = { ...subtleStyle, fontSize: 12 };
-function draw(doc, design, scheme) {
+var PANEL_ID = "prisme-libre", MAX_PAGES2 = 10, NO_DESIGN = { tokens: "", fonts: [], images: [] }, NO_TARGETS = [], NO_VALUES = [], ANSWER_RECHECK_MS = 1e3, subtle = { ...subtleStyle, fontSize: 12 };
+function draw(doc, design, scheme, answerSheet = !1) {
+  let options = answerSheet ? { answerSheet: !0 } : void 0;
   try {
     if (design !== null)
       try {
-        return { ok: !0, html: buildFrameDocument(doc, design, scheme), fonts: design.fonts, design: !0 };
+        return { ok: !0, html: buildFrameDocument(doc, design, scheme, options), fonts: design.fonts, design: !0 };
       } catch (error) {
         if (!(error instanceof FrameDocumentError) || error.code !== "design-invalid") throw error;
       }
-    return { ok: !0, html: buildFrameDocument(doc, NO_DESIGN, scheme), fonts: [], design: !1 };
+    return { ok: !0, html: buildFrameDocument(doc, NO_DESIGN, scheme, options), fonts: [], design: !1 };
   } catch (error) {
     return error instanceof FrameDocumentError || console.error("prisme-libre: frame document failed", error), { ok: !1, code: error instanceof FrameDocumentError ? error.code : "page-invalid" };
   }
@@ -4691,6 +5114,36 @@ function LinkList({ links, more, lang }) {
     ) : null
   );
 }
+function useAnswers(answers) {
+  let [, setTick] = useState(0);
+  useEffect(() => answers?.subscribe(() => {
+    setTick((n) => n + 1);
+  }), [answers]);
+}
+function useRecheck(pending) {
+  let [, setTick] = useState(0);
+  useEffect(() => {
+    if (!pending) return;
+    let timer = setInterval(() => {
+      setTick((n) => n + 1);
+    }, ANSWER_RECHECK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [pending]);
+}
+function answerView(o) {
+  let { values, answers, page, viewer, expected, lang } = o;
+  if (answers === void 0 || values.length === 0) return { slots: void 0, line: null, pending: !1, answered: null };
+  if (viewer === void 0) return { slots: void 0, line: t(lang, "answer.signIn"), pending: !0, answered: null };
+  let decision = answers.decision(page), answered = decision !== void 0 && decision.status !== "failed" ? decision.value : null;
+  if (expected !== void 0 && expected.toLowerCase() !== viewer.toLowerCase())
+    return { slots: void 0, line: t(lang, "answer.expected", { key: shortKey(expected) }), pending: !1, answered };
+  let latest2 = answers.latest(page), refreshLocked = answers.refreshLocked(page, Date.now()), slots = values.map((value) => ({ value, open: value === REFRESH_VALUE ? !refreshLocked : answered === null })), line = null;
+  latest2?.status === "sending" ? line = t(lang, "answer.sending", { value: latest2.value }) : latest2?.status === "sent" ? line = t(lang, "answer.sent", { value: latest2.value, version: page.version }) : latest2?.status === "failed" && (line = t(lang, "answer.failed", { value: latest2.value }));
+  let pending = refreshLocked || decision?.status === "sending" || latest2?.status === "sending";
+  return { slots: slots.some((slot) => slot.open) ? slots : void 0, line, pending, answered };
+}
 function useTheme(themes) {
   let [, setTick] = useState(0);
   return useEffect(() => themes?.subscribe(() => {
@@ -4699,11 +5152,11 @@ function useTheme(themes) {
 }
 function ThemeSelect({ themes, current: current2, lang, openGallery }) {
   if (themes === void 0) return null;
-  let list = themes.list(), group = (origin, key3) => {
+  let list = themes.list(), group = (origin, key4) => {
     let items = list.filter((item) => item.origin === origin);
     return items.length === 0 ? null : createElement(
       "optgroup",
-      { key: origin, label: t(lang, key3) },
+      { key: origin, label: t(lang, key4) },
       items.map((item) => createElement("option", { key: item.name, value: item.name }, item.label))
     );
   };
@@ -4737,18 +5190,32 @@ function ThemeSelect({ themes, current: current2, lang, openGallery }) {
   );
 }
 function LibrePageView(props) {
-  let { entry, lang, now, shared, openFailed, design, context, themes, base, openGallery } = props, { owner, page } = entry, { header, body, bodyLine } = page.value, root = useRef(null), [scheme, setScheme] = useState(null);
+  let { entry, lang, now, shared, openFailed, design, context, themes, base, openGallery, answers, viewer } = props, { owner, page } = entry, { header, body, bodyLine } = page.value, root = useRef(null), [scheme, setScheme] = useState(null);
   useLayoutEffect(() => {
-    let el = root.current, view = el?.ownerDocument.defaultView, prefersDark = typeof view?.matchMedia == "function" && view.matchMedia("(prefers-color-scheme: dark)").matches;
-    setScheme(schemeOf(el && view ? view.getComputedStyle(el).backgroundColor : "", prefersDark ? "dark" : "light"));
+    let el = root.current, view2 = el?.ownerDocument.defaultView, prefersDark = typeof view2?.matchMedia == "function" && view2.matchMedia("(prefers-color-scheme: dark)").matches;
+    setScheme(schemeOf(el && view2 ? view2.getComputedStyle(el).backgroundColor : "", prefersDark ? "dark" : "light"));
   }, []);
-  let verdict = useMemo(() => libreVerdict(body, context), [body, context]), current2 = useTheme(themes), reader = themes?.reader(), drawing = useMemo(
+  let verdict = useMemo(() => libreVerdict(body, context), [body, context]), values = useMemo(
+    () => verdict.ok && answers !== void 0 ? answerValues(verdict.document.body) : NO_VALUES,
+    [verdict, answers]
+  ), withAnswers = values.length > 0;
+  useAnswers(answers);
+  let answerPage = useMemo(() => ({
+    channelId: entry.channelId,
+    owner,
+    id: entry.id,
+    version: header.version,
+    eventId: page.eventId
+  }), [entry.channelId, owner, entry.id, header.version, page.eventId]), view = answerView({ values, answers, page: answerPage, viewer: viewer(), expected: header.for, lang });
+  useRecheck(view.pending);
+  let answered = view.answered, current2 = useTheme(themes), reader = themes?.reader(), drawing = useMemo(
     () => verdict.ok && scheme !== null ? draw(
-      verdict.document,
+      withAnswers ? answerDocument(verdict.document, { answered }) : verdict.document,
       design !== null && current2 !== void 0 ? designOf(design, base ?? null, themes, current2) : design,
-      scheme
+      scheme,
+      withAnswers
     ) : null,
-    [verdict, design, scheme, current2, base, themes, reader]
+    [verdict, design, scheme, current2, base, themes, reader, withAnswers, answered]
   ), links = useMemo(() => verdict.ok ? pageLinks(verdict.document.body, context.links) : null, [verdict, context]), targets = useMemo(
     () => verdict.ok ? acceptedLinks(verdict.document.body, context.links) : NO_TARGETS,
     [verdict, context]
@@ -4771,20 +5238,37 @@ function LibrePageView(props) {
     ) : createElement("div", { role: "note", style: subtle }, t(lang, "panel.noDesign")),
     listed > 0 ? createElement("div", { style: subtle }, listed === 1 ? t(lang, "panel.linkCount") : t(lang, "panel.linksCount", { n: listed })) : null
   ), content = null;
-  if (verdict.ok)
-    drawing !== null && !drawing.ok ? content = createElement("div", { role: "alert", style: alertStyle }, t(lang, "panel.frameFailed", { code: drawing.code })) : drawing !== null && (content = createElement(
-      "div",
-      null,
-      createElement("div", { style: { ...subtle, fontWeight: 600, margin: "0 0 4px" } }, t(lang, "panel.frameAbove")),
-      createElement(ClosedFrame, {
-        html: drawing.html,
-        title: t(lang, "frame.title", { title: header.title }),
-        fonts: drawing.fonts,
-        links: targets,
-        linkLabel: (site) => t(lang, "panel.openHost", { host: site })
-      })
-    ));
-  else {
+  if (verdict.ok) {
+    if (drawing !== null && !drawing.ok)
+      content = createElement("div", { role: "alert", style: alertStyle }, t(lang, "panel.frameFailed", { code: drawing.code }));
+    else if (drawing !== null) {
+      let line = view.line ?? (withAnswers && props.pageChanged ? t(lang, "answer.pageChanged") : null), slots = view.slots;
+      content = createElement(
+        "div",
+        null,
+        line === null ? null : createElement(
+          "div",
+          { role: "status", "data-answer-status": "", style: { ...subtle, margin: "0 0 4px" } },
+          line
+        ),
+        createElement("div", { style: { ...subtle, fontWeight: 600, margin: "0 0 4px" } }, t(lang, "panel.frameAbove")),
+        createElement(ClosedFrame, {
+          html: drawing.html,
+          title: t(lang, "frame.title", { title: header.title }),
+          fonts: drawing.fonts,
+          links: targets,
+          linkLabel: (site) => t(lang, "panel.openHost", { host: site }),
+          ...slots === void 0 ? {} : {
+            answers: slots,
+            answerLabel: (value) => t(lang, "answer.band", { value, key: shortKey(owner) }),
+            onAnswer: (value) => {
+              props.onAnswer(entry, value);
+            }
+          }
+        })
+      );
+    }
+  } else {
     let n = verdict.issues.length;
     content = createElement(
       "div",
@@ -4815,7 +5299,7 @@ function LibrePageView(props) {
 function createPanelComponent(deps) {
   let { index, source } = deps;
   return function(props) {
-    let lang = deps.locale(), target = parseLibreTarget(props.target), channelId = props.context?.channelId, id = target?.id, signer = target?.signer, [, setTick] = useState(0), searchKey = `${channelId ?? ""}\0${id ?? ""}\0${signer ?? ""}`, [search, setSearch] = useState(null), [openFailed, setOpenFailed] = useState(!1), mark = useRef(null);
+    let lang = deps.locale(), target = parseLibreTarget(props.target), channelId = props.context?.channelId, id = target?.id, signer = target?.signer, [, setTick] = useState(0), searchKey = `${channelId ?? ""}\0${id ?? ""}\0${signer ?? ""}`, [search, setSearch] = useState(null), [openFailed, setOpenFailed] = useState(!1), [changed, setChanged] = useState(null), mark = useRef(null);
     mark.current?.key !== searchKey && (mark.current = {
       key: searchKey,
       auto: channelId !== void 0 && id !== void 0 && signer !== void 0 && deps.autoOpen?.wasAutoOpened(channelId, signer, id) === !0
@@ -4823,8 +5307,8 @@ function createPanelComponent(deps) {
     let autoOpened = mark.current.auto, searchDone = search?.key === searchKey && (!autoOpened || search.owners !== void 0);
     useEffect(() => {
       if (channelId === void 0 || id === void 0) return;
-      let mounted = !0, key3 = `${channelId}\0${id}\0${signer ?? ""}`, done = (complete) => {
-        mounted && setSearch(autoOpened && signer !== void 0 ? { key: key3, complete, owners: index.owners(channelId, id) } : { key: key3, complete });
+      let mounted = !0, key4 = `${channelId}\0${id}\0${signer ?? ""}`, done = (complete) => {
+        mounted && setSearch(autoOpened && signer !== void 0 ? { key: key4, complete, owners: index.owners(channelId, id) } : { key: key4, complete });
       }, unsubscribe = index.subscribe((change) => {
         change.channelId === channelId && change.id === id && setTick((n) => n + 1);
       });
@@ -4919,9 +5403,25 @@ function createPanelComponent(deps) {
         console.error("prisme-libre: gallery open failed", error);
       }
       setOpenFailed(!0);
+    }, answer = (shown3, value) => {
+      let store = deps.answers;
+      if (store === void 0) return;
+      let current2 = index.entry(shown3.channelId, shown3.owner, shown3.id), currentId = current2?.kind === "page" ? current2.page.page.eventId : null;
+      if (currentId !== shown3.page.eventId) {
+        setChanged(currentId);
+        return;
+      }
+      let expected = shown3.page.value.header.for, viewer = source.viewerPubkey();
+      viewer === void 0 || expected !== void 0 && expected.toLowerCase() !== viewer.toLowerCase() || (setChanged(null), store.send({
+        channelId: shown3.channelId,
+        owner: shown3.owner,
+        id: shown3.id,
+        version: shown3.page.value.header.version,
+        eventId: shown3.page.eventId
+      }, value, null));
     };
     return createElement(LibrePageView, {
-      key: `${chosen.channelId}\0${chosen.owner}\0${chosen.id}`,
+      key: `${chosen.channelId}\0${chosen.owner}\0${chosen.id}\0${chosen.page.eventId}`,
       entry: chosen,
       lang,
       now,
@@ -4931,7 +5431,11 @@ function createPanelComponent(deps) {
       context: deps.context,
       ...deps.themes ? { themes: deps.themes } : {},
       base: deps.base ?? null,
-      openGallery
+      openGallery,
+      ...deps.answers ? { answers: deps.answers } : {},
+      viewer: () => source.viewerPubkey(),
+      pageChanged: changed !== null && changed === chosen.page.eventId,
+      onAnswer: answer
     });
   };
 }
@@ -5156,15 +5660,15 @@ function createGalleryComponent(deps) {
     let root = useRef(null), scheme = useScheme(root);
     useStore(deps.themes);
     let [confirming, setConfirming] = useState(null), nodes = useRef( new Map()), pending = useRef(null), focus = {
-      refFor: (key3) => (el) => {
-        el === null ? nodes.current.delete(key3) : nodes.current.set(key3, el);
+      refFor: (key4) => (el) => {
+        el === null ? nodes.current.delete(key4) : nodes.current.set(key4, el);
       },
-      next: (key3) => {
-        pending.current = key3;
+      next: (key4) => {
+        pending.current = key4;
       }
     };
     useLayoutEffect(() => {
-      let key3 = pending.current, el = key3 === null ? void 0 : nodes.current.get(key3);
+      let key4 = pending.current, el = key4 === null ? void 0 : nodes.current.get(key4);
       el !== void 0 && (pending.current = null, el.focus());
     });
     let { design, themes } = deps, head = [
@@ -5297,7 +5801,12 @@ function apply(ctx) {
   let design = readEmbeddedDesign(EMBEDDED_DESIGN), context = designContext(design), openButton = !1, base = design === null ? null : themeBase(design), delivered = design?.themes?.map((theme2) => ({ name: theme2.name, label: theme2.label })) ?? [{ name: design?.name ?? "defaut", label: design?.name ?? "defaut" }], themes = design === null || base === null ? void 0 : createThemeStore(delivered, base);
   for (let renderer of [...createCodeBlocks(context, () => !openButton), ...createThemeCodeBlocks(design, base)])
     ctx.conversation.registerCodeBlock(renderer);
-  let now = () => Math.floor(Date.now() / 1e3), startedAt = now(), index = new ArtifactIndex({ now }), source = libreSource(createRelaySource(ctx)), autoOpen = installAutoOpen({
+  let now = () => Math.floor(Date.now() / 1e3), startedAt = now(), index = new ArtifactIndex({ now }), answers = createAnswerStore({
+    viewer: () => ctx.relay.snapshot().viewer,
+    session: () => ctx.relay.snapshot().session ?? void 0,
+    publish: (session, message) => ctx.conversation.publish(session, message),
+    nowMs: () => Date.now()
+  }), source = tapSource(libreSource(createRelaySource(ctx)), answers.ingest), autoOpen = installAutoOpen({
     index,
     source,
     startedAt,
@@ -5313,7 +5822,7 @@ function apply(ctx) {
     base,
     requestOpen: (request) => ctx.panels.requestOpen(request)
   })), ctx.effect(() => source.subscribe((message) => {
-    index.ingest(message);
+    index.ingest(message), answers.ingest(message);
   }));
   let { panels } = ctx, tabTitle = panels.useTabTitle ? { useTabTitle: (label) => {
     panels.useTabTitle?.(label);
@@ -5327,7 +5836,8 @@ function apply(ctx) {
     context,
     ...tabTitle,
     ...themes === void 0 ? {} : { themes },
-    base
+    base,
+    answers
   })), ctx.panels.register(createThemeGallery({ design, base, ...themes === void 0 ? {} : { themes }, ...tabTitle })), ctx.conversation.registerAccessory)
     try {
       ctx.conversation.registerAccessory(createMessageAccessory(context)), openButton = !0, ctx.conversation.registerAccessory(createThemeAccessoryEntry(base, themes));

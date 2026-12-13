@@ -162,7 +162,7 @@ Main rules (the full list, with the fix for each refusal, is in the skill):
 - Exactly this skeleton: `<!doctype html>`, `<html>`, a `<head>` with only `<meta charset="utf-8">`, `<title>` and
   `<style>`, then `<body>`.
 - No script, no `on…` attribute, no form, frame, video, audio or canvas. Interactions in CSS only (`:hover`,
-  `<details>`).
+  `<details>`), plus answer buttons (below).
 - Nothing loaded: no `@import`, no `@font-face`, no `url()` except `url(#id)`. Images come from the package
   (`pack:<name>`) or are inline `data:` images; drawings are inline `<svg>`.
 - Links: `https` addresses only, or `#id` inside the page.
@@ -173,6 +173,24 @@ Main rules (the full list, with the fix for each refusal, is in the skill):
 
 The script, not the agent, writes the message: it adds the `@pack` line and a link that opens the panel. Never write
 the `@pack` line yourself.
+
+### Answer buttons (since 0.6.0)
+
+A page can ask the reader for a decision. An answer button is a plain link, `<a href="#reponse-approuver">Approve</a>`:
+the part after `#reponse-` is the value (lowercase letters, digits, dashes), up to 20 per page.
+
+- **For the reader.** A click posts a message in the channel, in the reader's own name, that names the page, its
+  version and the value. Before the click counts, the plugin shows the value and the key of the page's author in a band
+  the page cannot draw over. One decision per reader and per publication: the buttons are then dimmed, and the panel
+  says which answer was sent. The value `actualiser` is apart: it asks the agent for a fresh version of the page.
+- **For one person or for the channel.** A page addressed to one person (`@pour <key>` in the header, and the same key
+  in `--pour`) has buttons for that reader only. Without `@pour`, every reader of the channel can answer (a vote).
+- **For the agent.** The `reponse` command judges a received message against what the agent published, and sends
+  nothing: `valable` (an answer to the latest publication), `perimee` (the page was published again since), and so on.
+  An agent that posts through easycore gets `confirmationRequise`: it asks the reader for a written confirmation before
+  it acts. The skill has the full procedure.
+- **Readers still on 0.5.x** see the page with one line asking them to update Prisme Libre, and no button: update the
+  plugin on every desktop (section 6).
 
 ## 4. What the closed frame protects, and what it does not
 
@@ -188,11 +206,14 @@ What the plugin does:
   after that band has shown the site for a moment. Hidden, transparent, covered or oversized links are clickable only
   from the list.
 - The panel shows the key of the account that posted the page (shortened) and when.
+- An answer button works like a link: the plugin's own zone over it, a band that shows the value before the click
+  counts, and no zone on a hidden, transparent, covered or oversized button. The page itself can post nothing.
 
 What it does not do:
 
 - It does not judge what the page says. An agent can still write wrong figures or a misleading sentence; check the
-  link list before opening a link.
+  link list before opening a link, and read the band before answering: it shows the value that will be sent, whatever
+  the button's label says.
 - It does not protect the agent's machine: the publishing script runs there with the agent's rights.
 - Its protections were measured in test harnesses on macOS; the plugin is also used in Buzz Desktop on Windows.
 

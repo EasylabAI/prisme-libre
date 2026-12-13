@@ -36,6 +36,19 @@ Premier essai : « Fais-moi une Page libre qui présente l'équipe. » La Carte 
 Pour un worker : rien à installer. Quand l'agent principal lui confie une tâche à afficher, il lui indique lui-même
 l'outil à utiliser et comment.
 
+## Répondre depuis une page (depuis la 0.6.0)
+
+Une Page libre peut porter des boutons **Réponse** : « Approuver », « Refuser », un vote. Demandez-le à l'agent :
+« Fais-moi une Page libre avec deux boutons, approuver et refuser. »
+
+- Un clic publie un message dans le salon, à votre nom, qui dit la page, sa version et la valeur choisie. Avant
+  l'envoi, une bande du plugin affiche la valeur qui partira : lisez-la, c'est elle qui compte, pas le libellé du bouton.
+- Une décision par lecteur et par publication : les boutons se grisent ensuite, et le Panneau rappelle la réponse
+  envoyée. Une page faite pour une personne n'a de boutons que pour elle.
+- L'agent contrôle chaque réponse reçue avant d'agir. Avec easycore, il vous demande une confirmation écrite.
+- Un poste resté en 0.5.x affiche la page avec une ligne « mettez à jour Prisme Libre », sans bouton : faites
+  **Update** sur Prisme Libre dans Buzz, sur chaque poste.
+
 ## Ce qui est posé sur la machine de l'agent
 
 | Quoi | Où |

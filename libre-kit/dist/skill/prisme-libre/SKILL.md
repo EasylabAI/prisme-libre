@@ -5,17 +5,17 @@ description: "Chargez cette skill dès que la personne demande un tableau de bor
 
 # Écrire une Page libre
 
-Une **Page libre** est un document HTML complet, avec son CSS, **sans aucun script**, que vous écrivez vous-même. Buzz Desktop la montre dans le **Panneau**, à côté de la conversation, dans un cadre fermé qui ne charge rien : ni fichier, ni police, ni image du web. Le cadre y apporte ce que fournit le Pack du client, décrit plus bas dans « Design system ».
+Une **Page libre** est un document HTML complet, avec son CSS, **sans aucun script**, que vous écrivez vous-même. Buzz Desktop la montre dans le **Panneau**, à côté de la conversation, dans un cadre fermé qui ne charge rien du web. Le cadre y apporte ce que fournit le Pack du client (« Design system », plus bas).
 
 Une seule faute, et toute la page est refusée : rien n'est réparé. Le refus dit la ligne, la colonne et quoi écrire à la place.
 
 ## Quand ne pas faire une Page libre
 
-Une Page libre se regarde dans le Panneau : pas de script, pas de formulaire, pas de photo ni de vidéo, rien de chargé, une taille bornée. Si la personne demande autre chose (un fichier HTML complet, un PDF, une archive, un lien, une page avec du script ou des photos), **faites-le avec vos outils habituels** : cette skill ne vous l'interdit pas. Dites seulement en une phrase pourquoi ce n'est pas une Page libre. Ne tordez jamais une demande pour la faire entrer dans une Page libre.
+Une Page libre se regarde dans le Panneau : ni script, ni formulaire, ni photo, ni vidéo, rien de chargé, taille bornée. Pour autre chose (fichier HTML, PDF, archive, lien, page avec script ou photos), **faites-le avec vos outils habituels** et dites en une phrase pourquoi ce n'est pas une Page libre. Ne tordez jamais une demande pour l'y faire entrer.
 
 ## Règle d'or
 
-N'écrivez jamais de bloc `prisme-libre` dans votre réponse. Seul le script `prisme-libre-publier` publie : il contrôle la page, compose le message, l'envoie par easycore et le note dans son journal. Votre réponse au salon reste du texte ordinaire.
+N'écrivez jamais de bloc `prisme-libre` dans votre réponse. Seul le script `prisme-libre-publier` publie : il contrôle la page, compose le message, l'envoie et le note dans son journal. Votre réponse au salon reste du texte ordinaire.
 
 ## Le script
 
@@ -28,12 +28,13 @@ N'écrivez jamais de bloc `prisme-libre` dans votre réponse. Seul le script `pr
 | `prisme-libre-publier themes --salon <salon> [--pour <clé>] [--intro <texte>] [--a-blanc]` | Publie un message qui ouvre la galerie des thèmes. |
 | `prisme-libre-publier valider-theme --fichier <thème.json> --nom <nom> --libelle <libellé>` | Contrôle un thème tweakcn, sans rien envoyer. |
 | `prisme-libre-publier theme --fichier <thème.json> --nom <nom> --libelle <libellé> --salon <salon> [--pour <clé>] [--intro <texte>] [--a-blanc]` | Contrôle puis propose ce thème à la personne. |
+| `prisme-libre-publier reponse --message <reçu> --auteur <clé> --salon <salon> --page <page>` | Juge une Réponse reçue, sans rien envoyer (voir « Les Réponses »). |
 
 - `--salon` : le salon du message reçu. `--intro` : une phrase courte avant la Carte, facultative (80 caractères au plus, ni `` ` ``, `[`, `]` ni `\`, ne commence ni par `MEDIA:`, `-`, `~~~` ni `<` : `intro-invalid`).
-- `--pour` : la clé publique (64 hexadécimaux en minuscules) de la personne qui a demandé la page ; le Panneau s'ouvre alors seul chez elle. Mettez-la **chaque fois qu'une personne vous demande une page** : sans elle, la personne doit cliquer la Carte. Cette clé est l'auteur du message de la demande : le champ `pubkey` de ce message, tel que Buzz vous le donne (par exemple `buzz messages get --channel <salon> --limit 5`). Ne la demandez pas à la personne, ne l'inventez pas ; si vous ne la trouvez pas, publiez sans `--pour` et dites-lui de cliquer la Carte.
+- `--pour` : la clé (64 hexadécimaux en minuscules) de la personne qui a demandé la page, le `pubkey` de son message (`buzz messages get --channel <salon> --limit 5`), jamais demandée ni inventée. Le Panneau s'ouvre alors seul chez elle (sans clé, elle clique la Carte). Mettez-la **à chaque page demandée par une personne**, sauf une page à Réponses ouverte à tout le salon.
 - `--a-blanc` : tout vérifier et composer, sans rien envoyer ; il lit la configuration.
 
-Le script écrit une seule ligne JSON : `ok`, `kind` (`"libre"`, `"theme"` ou `"themes"`), `id`, `version`, `pack`, `sha256`, `chars`, `messageId` (si envoyé), `errors` (chacune avec `code`, `message`, et `line` et `column` dans votre fichier).
+Le script écrit une seule ligne JSON : `ok`, `kind` (`"libre"`, `"theme"`, `"themes"`, ou `"reponse"` : voir « Les Réponses »), `id`, `version`, `pack`, `sha256`, `chars`, `messageId` (si envoyé), `errors` (chacune avec `code`, `message`, et `line` et `column` dans votre fichier).
 
 ## Procédure
 
@@ -41,10 +42,10 @@ Le script écrit une seule ligne JSON : `ok`, `kind` (`"libre"`, `"theme"` ou `"
 2. **Valider** : `prisme-libre-publier valider --fichier point.libre`. Corrigez chaque refus d'après son `message`, à la ligne et à la colonne données, puis relancez, jusqu'au code 0.
    - Une faute de forme (balise, entité, guillemet, squelette) arrête la lecture : elle arrive seule, la suivante n'apparaît qu'au passage d'après.
    - Les fautes du contrôle (balise ou attribut hors liste, CSS, lien, image, placement) arrivent ensemble, 20 au plus : corrigez-les toutes avant de relancer.
-3. **Essayer à blanc** : `prisme-libre-publier page --fichier point.libre --salon <salon> --a-blanc`.
-4. **Publier** : la même commande sans `--a-blanc`, avec `--pour <clé de la personne qui a demandé>`, et `--intro` si une phrase aide.
+3. **Essayer à blanc**, avec les arguments exacts de la publication : `prisme-libre-publier page --fichier point.libre --salon <salon> --pour <clé> --a-blanc` (et `--intro` si une phrase aide).
+4. **Publier** : la même commande sans `--a-blanc`.
 
-Relisez la liste « Ce qui est refusé » **avant** d'écrire : la plupart des refus s'évitent du premier coup. Après cinq passages de `valider` sans code 0, répondez en texte en disant ce qui bloque. Pour modifier une page publiée : même `@id`, `@v` augmentée de 1.
+Relisez « Ce qui est refusé » **avant** d'écrire : la plupart des refus s'évitent ainsi. Après cinq `valider` sans code 0, dites en texte ce qui bloque. Modifier une page publiée : même `@id`, `@v` + 1, un fichier par version publiée (`point-v2.libre`), jamais écrasé.
 
 ## Le fichier
 
@@ -73,9 +74,62 @@ h1{margin:0;font-size:clamp(32px,9cqw,56px);line-height:1}
 </html>
 ```
 
-- `@id` : minuscules, chiffres et tirets, 40 caractères au plus, sans accent. `@titre` : le titre de la Carte, 1 à 80 caractères sur une ligne, sans `` ` ``, `[`, `]` ni `\`. `@v` : la version, un entier à partir de 1. `@pour` (facultatif) : 64 hexadécimaux en minuscules ; préférez `--pour`.
+- `@id` : minuscules, chiffres et tirets, 40 caractères au plus, sans accent. `@titre` : le titre de la Carte, 1 à 80 caractères sur une ligne, sans `` ` ``, `[`, `]` ni `\`. `@v` : la version, un entier à partir de 1. `@pour` (facultatif) : la clé de `--pour`.
 - **N'écrivez jamais la ligne `@pack`** : le script l'écrit (`pack-ref-invalid`, code 2).
 - Le document a exactement ce squelette : `<!doctype html>`, `<html>` (attributs `lang` et `dir` seulement), `<head>` puis `<body>`, `</html>`, et rien après. `<head>` est obligatoire et ne contient que `<meta charset="utf-8">` (une fois, écrit ainsi), `<title>` (du texte seul, une fois) et des `<style>` sans attribut (16 au plus). Aucun texte hors de `<body>`.
+
+## Les Réponses
+
+Des boutons **Réponse** demandent une décision. Un clic publie, au nom du lecteur, un message terminé par le marqueur `[prisme-libre:reponse <@id> v<@v> <valeur> <id du message de la page> <id des Données, ou ->]`.
+
+### Écrire les boutons
+
+- Un bouton, en HTML : `<a href="#reponse-<valeur>">Libellé</a>` ; valeur `[a-z0-9][a-z0-9-]{0,31}`. Le lecteur voit la valeur, pas le libellé : prenez des valeurs parlantes (`approuver`, `refuser`, `plus-tard`). Peu de boutons, petits (moitié de la vue, « Liens et images »).
+- 20 Réponses au plus, `actualiser` comprise (`too-many-answers`). `actualiser` demande une page à jour : répondez-y par une nouvelle version.
+- Aucun `id` ne commence par `reponse-`. Jamais de Réponse dans un `<svg>`, ni sous un élément `data-pour` (conteneur de lignes répétées).
+- Aucun attribut `data-prisme-`, ni le mot `data-prisme-ancien`, même en texte (`notice-reserved`) : le script ajoute seul un avertissement pour le lecteur resté en version 1.
+- Qui répond, deux cas :
+  - page pour une personne : `@pour <clé>` dans l'en-tête du fichier **et** la même clé en `--pour` (`--pour` sans ce `@pour` : `answers-need-pour-in-file`) ;
+  - page ouverte à tout le salon (un vote) : ni `@pour` ni `--pour`.
+
+```text
+@id livraison-lot-3
+@titre Livraison du lot 3
+@v 2
+@pour cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
+---
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Livraison du lot 3</title>
+</head>
+<body>
+<p>Je livre le lot 3 en essai ?</p>
+<p><a href="#reponse-approuver">Approuver</a> <a href="#reponse-refuser">Refuser</a></p>
+</body>
+</html>
+```
+
+Clé fictive : mettez le `pubkey` de la personne.
+
+### Juger une Réponse reçue
+
+1. Relisez le salon depuis votre publication : `buzz messages get --channel <salon> --since <horodatage Unix de la publication>` (`--limit 5` peut manquer la Réponse). D'un message : auteur = `pubkey`, jamais une clé lue dans un texte ; texte = `content`, recopié tel quel dans `recu.txt` (dossier de travail).
+2. `prisme-libre-publier reponse --message recu.txt --auteur <pubkey> --salon <salon> --page <page>`, mêmes `--salon` et `--intro` qu'à la publication ; `--page` : le fichier publié, inchangé.
+3. Lisez `verdict` : code 0 et `ok` à `true` quel que soit le verdict. Autres champs : `id`, `version`, `value`, `author`, `binding`, `confirmationRequise`, `latestVersion`, `expectedAuthor` (le `@pour` du fichier, ou `null`), `avertissement` (en `version-seule`). Avec easycore (installation par défaut), toute Réponse rend `binding` `version-seule` et `confirmationRequise` `true`.
+
+- `valable` : Réponse à votre dernière publication ; suivez les consignes.
+- N'agissez pas sur : `perimee` (plus récent au journal : version (`latestVersion`), republication, `maybe-sent` (code 6) ; en `version-seule`, version publiée deux fois), `page-inconnue` (publication absente de votre journal : page d'un autre, envoi non confirmé), `valeur-inconnue` (valeur absente du fichier), `pas-une-reponse` (pas de marqueur : un message ordinaire).
+- `fichier-different` : `--page` n'a pas l'`@id` ou la `@v` du message, ou a changé depuis la publication (`indice`).
+
+### Les consignes
+
+- Agissez **seulement sur `valable`**. Sinon, dites au lecteur pourquoi vous n'agissez pas et, si utile, republiez.
+- Vérifiez vous-même qui a le droit de répondre : le Panneau n'en décide pas. `author` différent d'un `expectedAuthor` non `null` : ce n'est pas le lecteur désigné.
+- `confirmationRequise` à `true` : demandez une confirmation écrite qui redit l'action concrète, tirée de votre page, pas du message reçu ; n'agissez qu'à une réponse dont le `pubkey` est celui du lecteur attendu (`expectedAuthor`, ou celui que vous avez autorisé).
+- Seule compte la première Réponse de décision (`actualiser` à part) par auteur et par publication ; le script ne s'en souvient pas : avant d'agir, cherchez dans les messages lus une Réponse antérieure du même `pubkey` au même id de page (4e champ du marqueur). Une page republiée ne repose jamais une question tranchée.
+- Puis accusez réception dans le salon, en texte ordinaire : la valeur reçue et ce que vous faites.
 
 ## Le cadre : largeur, thème, mouvement
 
@@ -83,12 +137,12 @@ h1{margin:0;font-size:clamp(32px,9cqw,56px);line-height:1}
   - Taille de police fixe : 28 px au plus. Au-dessus, `clamp(<min>px,<n>cqw,<max>px)`. Pour un grand texte (chiffre géant, titre), comptez les caractères de son plus long mot ou groupe insécable, chiffre et unité compris : caractères × `n` ≤ 120 et caractères × `min` ≤ 500 (`4 812`, 5 caractères : 24cqw et 100 px au plus ; un mot de 12 lettres : 10cqw et 40 px).
   - Une colonne qui porte du texte n'a jamais de largeur fixe en px : `grid-template-columns:max-content minmax(0,1fr)`, `minmax(0,1fr)` ou `auto`.
   - `overflow-wrap:anywhere` sur les cellules, étiquettes et adresses longues.
-  - Relisez votre page à 420 px de large : chaque ligne et chaque colonne tient, sinon réduisez.
-- **Aussi haut que son contenu.** Le cadre grandit avec la page. Une hauteur relative à l'écran (`vh`, `svh`, `lvh`, `dvh`, `vmin`, `vmax`, `vb`, `svb`, `lvb`, `dvb`) est refusée (`css-unit-not-allowed`), même dans une variable. `px`, `rem`, `em`, `%`, `fr`, `vw`, `cqw` passent. N'employez ni `position:fixed` ni `position:sticky` : rien ne défile dans le cadre.
+  - Relisez votre page à 420 px : chaque ligne et colonne tient, sinon réduisez.
+- **Aussi haut que son contenu.** Une hauteur relative à l'écran (`vh`, `svh`, `lvh`, `dvh`, `vmin`, `vmax`, `vb`, `svb`, `lvb`, `dvb`) est refusée (`css-unit-not-allowed`), même dans une variable. `px`, `rem`, `em`, `%`, `fr`, `vw`, `cqw` passent. N'employez ni `position:fixed` ni `position:sticky` : rien ne défile dans le cadre.
 - **Deux thèmes.** Le cadre pose `data-theme="light"` ou `data-theme="dark"` sur `<html>`. Les couleurs du texte et des fonds : voir « Design system ».
-  - Une couleur qui ne change pas avec le thème (un jeton fixe du Pack, ou une valeur écrite si le Pack n'a pas de jeton) ne va que sur une surface qui ne change pas non plus, dont le texte est fixe lui aussi (par exemple une bande sombre et son texte clair, tous deux constants dans les deux thèmes).
+  - Une couleur qui ne change pas avec le thème (jeton fixe du Pack, ou valeur écrite sans jeton) ne va que sur une surface fixe au texte fixe (une bande sombre et son texte clair, constants dans les deux thèmes).
   - Pour un réglage propre au thème sombre : `:root[data-theme="dark"] .classe{…}`. C'est ce sélecteur que pose le cadre ; ne vous fiez pas à `@media (prefers-color-scheme:…)`.
-- **Sans script.** Le dépliable s'écrit `<details><summary>…</summary>…</details>` ; le reste se fait en CSS : `:hover`, `:focus-visible`, `@keyframes` (avec `@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`). Vos liens `https` se cliquent sur place, sans script de votre part (voir « Liens et images »).
+- **Sans script.** Le dépliable s'écrit `<details><summary>…</summary>…</details>` ; le reste se fait en CSS : `:hover`, `:focus-visible`, `@keyframes` (avec `@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`). Vos liens `https` se cliquent sur place (voir « Liens et images »).
 
 ## Ce qui est refusé, et quoi écrire
 
@@ -131,8 +185,8 @@ h1{margin:0;font-size:clamp(32px,9cqw,56px);line-height:1}
 ### Liens et images
 
 - Un lien : `<a href="https://…">`, ou `<a href="#id">` vers un `id` de la page (une lettre, puis lettres, chiffres, `_` ou `-`). Jamais `http://`, `mailto:`, `javascript:` ni chemin relatif (`link-url-not-allowed`). La règle de ce Pack est plus bas.
-- Un lien `https` est cliquable sur place, dans la page, et listé aussi sous la page. Un lien caché, transparent (opacité sous 0,5), recouvert par un autre élément, ou qui couvre plus du quart de ce qui se voit n'est cliquable que dans la liste ; au-delà de 200 liens, ou si les liens couvrent ensemble plus de la moitié de la page, aucun ne l'est sur place. Gardez chaque lien visible, immobile, sur son seul texte.
-- Une image : `<img src="pack:<nom>" alt="…">` pour une image du Pack (la liste est dans « Design system » : il n'y en a pas d'autre), ou `src="data:image/png|jpeg|gif|webp;base64,…"` (base64 strict, sans blanc). Jamais une adresse `https://`, ni `data:image/svg+xml` (`image-src-not-allowed`) : un dessin s'écrit en `<svg>` dans la page.
+- Un lien `https` est cliquable sur place et listé sous la page. Un lien caché, transparent (opacité sous 0,5), recouvert, ou couvrant plus du quart de la vue n'est cliquable que dans la liste ; au-delà de 200 liens, ou si les liens couvrent ensemble plus de la moitié de la vue, aucun ne l'est sur place ; si liens et boutons Réponse la dépassent ensemble, aucun bouton ne l'est. Gardez chaque lien visible, immobile, sur son seul texte.
+- Une image : `<img src="pack:<nom>" alt="…">` pour une image du Pack (seules celles de « Design system »), ou `src="data:image/png|jpeg|gif|webp;base64,…"` (base64 strict, sans blanc). Jamais une adresse `https://`, ni `data:image/svg+xml` (`image-src-not-allowed`) : un dessin s'écrit en `<svg>` dans la page.
 - Chaque citation `pack:<nom>` compte le poids entier de l'image : 1 048 576 octets au plus pour toute la page (`pack-images-too-heavy`).
 
 ### Transport
@@ -153,11 +207,13 @@ La page voyage dans un message : ces formes l'abîmeraient, elles sont refusées
 | Code | Sens | Que faire |
 |---|---|---|
 | 0 | Fait. | Rien. |
-| 2 | Argument refusé : `argument-invalid`, `file-unreadable`, `file-outside-cwd` (le fichier sort du dossier de travail, lien compris : écrivez-le dans ce dossier), `title-invalid` (`@titre`), `intro-invalid` (`--intro`), `for-invalid`, `for-conflict`, `pack-ref-invalid`, `theme-name-invalid`, `theme-name-taken` (nom d'un thème livré), `theme-label-invalid`, `theme-label-taken` (libellé qui se lit comme celui d'un thème livré ou d'une entrée de l'interface). | Corriger l'argument que nomme `errors` (pour `pack-ref-invalid` : retirer la ligne `@pack` ; pour un nom ou un libellé : en choisir un autre avec la personne), relancer. |
-| 3 | Page ou thème refusé par le contrôle, ou en-tête (`id-invalid`, `version-invalid`, `header-missing`). `design-invalid` : le script est à refabriquer. | Corriger d'après `errors`. `internal-error` ou `design-invalid` : le signaler, sans nouvel essai. |
+| 2 | Argument refusé : `argument-invalid`, `file-unreadable`, `file-outside-cwd` (fichier hors du dossier de travail), `title-invalid` (`@titre`), `intro-invalid` (`--intro`), `for-invalid`, `for-conflict`, `pack-ref-invalid`, `theme-name-invalid`, `theme-name-taken`, `theme-label-invalid`, `theme-label-taken` (nom ou libellé déjà pris). | Corriger l'argument que nomme `errors` (`pack-ref-invalid` : retirer `@pack` ; nom ou libellé : en choisir un autre avec la personne), relancer. |
+| 3 | Page ou thème refusé par le contrôle, ou en-tête (`id-invalid`, `version-invalid`, `header-missing`), `notice-reserved`, `answers-need-pour-in-file`. `design-invalid` : le script est à refabriquer. | Corriger d'après `errors`. `internal-error` ou `design-invalid` : le signaler, sans nouvel essai. |
 | 4 | Trop long (`page-too-large`, `message-too-large`, `file-too-large`, `theme-too-large`). | Raccourcir, ou partager en plusieurs pages. |
 | 5 | Envoi refusé (`send-failed`) : rien n'est parti. | Réessayer une fois, puis le dire. |
-| 6 | Configuration ou journal inutilisable (`config-*`, `journal-failed`), ou `maybe-sent` : le message est **peut-être parti**. | **Ne republiez jamais.** Dites-le à la personne : elle contacte Easylab, avec le message d'erreur. |
+| 6 | Configuration ou journal inutilisable (`config-*`, `journal-failed`), ou `maybe-sent` : le message est **peut-être parti**. | **Ne relancez jamais la même version.** Dites-le à la personne : elle contacte Easylab, avec le message d'erreur. Voyez dans le salon si la page est partie ; publier ensuite `@v` + 1 est la conduite voulue. |
+
+`reponse` : 0 dès que le jugement est fait, quel que soit le verdict (un message sans marqueur donne `pas-une-reponse`) ; 2 argument ou fichier refusé (`--auteur`, `--salon`, `--message`, `--page`) ; 3 `--page` refusé par le contrôle ; 4 fichier trop gros ; 6 configuration ou journal.
 
 ## Une page qui a du design
 
@@ -165,21 +221,21 @@ Chaque demande a sa mise en page. Ne reprenez pas le plan d'un exemple, ni celui
 
 | Demande | Une forme qui lui va |
 |---|---|
-| Rapport mensuel | Affiche avec un chiffre géant, sections numérotées, un graphique en barres en CSS. |
-| Tableau de bord | Grille de chiffres (`dl`), jauges en barres, tableau des écarts. |
-| Annonce | Une colonne de lecture, grand titre, encart mis en avant, date. |
-| Comparatif | Tableau à colonnes (`thead`, `tbody`), colonne recommandée soulignée ; sur petite largeur, cartes. |
+| Rapport mensuel | Affiche à chiffre géant, sections numérotées, barres en CSS. |
+| Tableau de bord | Chiffres en `dl`, jauges, tableau des écarts. |
+| Annonce | Une colonne, grand titre, encart, date. |
+| Comparatif | Tableau (`thead`, `tbody`), colonne recommandée soulignée ; étroit : cartes. |
 | Planning | Frise verticale (`ol` et compteurs), ou grille des jours. |
-| Fiche produit | Bandeau avec une illustration dessinée en `<svg>` dans la page, caractéristiques en `dl`, points forts en cartes. |
-| Compte rendu | Décisions d'abord, puis points discutés, actions avec responsable et échéance. |
-| Guide pas à pas | `ol` à compteur stylé, une étape par bloc, encarts d'attention. |
+| Fiche produit | Bandeau illustré en `<svg>`, caractéristiques en `dl`, points forts en cartes. |
+| Compte rendu | Décisions, points discutés, actions (responsable, échéance). |
+| Guide pas à pas | `ol` à compteur, une étape par bloc, encarts. |
 | Foire aux questions | Une `details` par question, la première ouverte. |
-| Lettre | Une colonne étroite (`max-width:60ch`), en-tête et signature, peu d'ornement. |
+| Lettre | Colonne étroite (`max-width:60ch`), en-tête, signature, peu d'ornement. |
 
-- La hiérarchie d'abord : un titre fort (graisse et interlettrage d'affiche du Pack), des chiffres en `font-variant-numeric:tabular-nums`, de l'air entre les sections.
-- La couleur vive du Pack en accent rare, jamais en fond de texte courant.
-- Jauge : jamais `<meter>` ni `<progress>` visibles, le navigateur les peint dans sa propre couleur (jaune, vert), hors charte. Écrivez `<div class="jauge" role="img" aria-label="81 % de l'objectif"><i style="--p:81"></i></div>`, avec `.jauge i{display:block;height:100%;width:calc(var(--p)*1%)}` et une couleur du Pack, ou le chiffre écrit à côté.
-- Accessibilité : `lang` sur `<html>`, `alt` sur chaque image (vide si décorative), `:focus-visible` visible. Un graphique en CSS ou en SVG porte `role="img"` et un `aria-label` qui dit ses valeurs (« Actions par jour : lundi 212, mardi 259, mercredi 336 »), jamais le seul mot « graphique ».
+- La hiérarchie d'abord : titre fort (graisse et interlettrage d'affiche du Pack), chiffres en `font-variant-numeric:tabular-nums`, de l'air entre les sections.
+- La couleur vive du Pack en accent rare, jamais sous du texte courant.
+- Jauge : jamais `<meter>` ni `<progress>` visibles (le navigateur les peint hors charte). Écrivez `<div class="jauge" role="img" aria-label="81 % de l'objectif"><i style="--p:81"></i></div>`, avec `.jauge i{display:block;height:100%;width:calc(var(--p)*1%)}` et une couleur du Pack, ou le chiffre écrit à côté.
+- Accessibilité : `lang` sur `<html>`, `alt` sur chaque image (vide si décorative), `:focus-visible` visible. Un graphique en CSS ou en SVG porte `role="img"` et un `aria-label` qui dit ses valeurs (« Actions par jour : lundi 212, mardi 259 »), jamais le seul mot « graphique ».
 
 ## Langue des textes
 
@@ -189,8 +245,8 @@ Chaque demande a sa mise en page. Ne reprenez pas le plan d'un exemple, ni celui
 
 Le lecteur choisit le thème de ses pages dans Buzz ; vous n'écrivez jamais de couleur pour un thème.
 
-- **Voir ou changer de thème** : `prisme-libre-publier themes --salon <salon> --pour <clé>`. La galerie des thèmes s'ouvre chez la personne ; elle y choisit.
-- **Un thème à elle** (ses couleurs seulement : les polices restent celles du thème par défaut) : lisez `design/CONCEVOIR-UN-DESIGN.md`, dans le dossier de cette skill, partie « Un thème ajouté par la personne », et suivez-la : elle compose son thème sur tweakcn, vous le contrôlez par `valider-theme`, puis le lui proposez par `theme`. Vous ne téléchargez rien.
+- **Voir ou changer de thème** : `prisme-libre-publier themes --salon <salon> --pour <clé>`. La galerie s'ouvre chez la personne, qui choisit.
+- **Un thème à elle** (ses couleurs seulement, polices du thème par défaut) : lisez `design/CONCEVOIR-UN-DESIGN.md`, dans le dossier de cette skill, partie « Un thème ajouté par la personne », et suivez-la : elle compose son thème sur tweakcn, vous le contrôlez par `valider-theme`, puis le lui proposez par `theme`. Vous ne téléchargez rien.
 - **Un design complet** (polices, logo, règles de marque) : même guide, partie « Un thème livré ».
 
 ## Design system easylab

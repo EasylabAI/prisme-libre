@@ -4,7 +4,7 @@
 import { userInfo as userInfo2 } from "node:os";
 
 // src/cli.ts
-import { readFileSync as readFileSync2, statSync } from "node:fs";
+import { readFileSync as readFileSync3, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 // ../agent-kit/src/journal.ts
@@ -81,10 +81,467 @@ function resolveInsideCwd(file, cwd) {
   return real;
 }
 
-// src/config.ts
-import { closeSync as closeSync2, constants as constants2, fstatSync, lstatSync, openSync as openSync2, readFileSync } from "node:fs";
-import { userInfo } from "node:os";
-import { isAbsolute as isAbsolute2, join as join2 } from "node:path";
+// ../libre/src/ascii.ts
+var isLower = (u) => u >= 97 && u <= 122;
+var isUpper = (u) => u >= 65 && u <= 90;
+var isDigit = (u) => u >= 48 && u <= 57;
+var isLetter = (u) => isLower(u) || isUpper(u);
+var isHexDigit = (u) => isDigit(u) || u >= 65 && u <= 70 || u >= 97 && u <= 102;
+var foldUnit = (u) => isUpper(u) ? u + 32 : u;
+function foldAscii(name) {
+  let out = "";
+  for (let j = 0; j < name.length; j++) out += String.fromCharCode(foldUnit(name.charCodeAt(j)));
+  return out;
+}
+var shown = (name, max = 30) => name.length > max ? `${name.slice(0, max - 1)}\u2026` : name;
+
+// ../libre/src/limits.ts
+var LIBRE_FLOOR = {
+  /** Octets UTF-8 du corps seul, comme parsePage : égal à LIMITS.pageBytes du protocole. */
+  bytes: 6e4,
+  elements: 5e3,
+  depth: 32,
+  attributesPerTag: 32,
+  attributeChars: 8e3,
+  styleSheets: 16,
+  cssDepth: 8,
+  issuesMax: 20,
+  /** Parenthèses et crochets ouverts à la fois dans le CSS, fonctions comprises ; les accolades ont cssDepth. */
+  cssBrackets: 32,
+  /** Liens listés sous le cadre ; au-delà, « et N autres liens ». */
+  linksListed: 50,
+  /**
+   * Octets UTF-8 d'un fichier SVG du design system (assets/), écart L23 : deux fois le logo officiel (120 127 octets),
+   * arrondi à 256 Kio. Un svg écrit dans une page reste sous bytes.
+   */
+  svgFileBytes: 262144,
+  /**
+   * Octets des images du design system citées par une page : chaque citation pack:<nom> compte le poids de l'image, que
+   * le Plugin recopie en entier dans le document du cadre. 1 Mio, le poids de tout le design (DESIGN_BYTES_MAX).
+   */
+  packImagesBytes: 1048576
+};
+
+// ../libre/src/tables.ts
+var HTML_TAGS = /* @__PURE__ */ new Set([
+  "a",
+  "abbr",
+  "address",
+  "article",
+  "aside",
+  "b",
+  "blockquote",
+  "br",
+  "caption",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "data",
+  "dd",
+  "del",
+  "details",
+  "dfn",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "figcaption",
+  "figure",
+  "footer",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "i",
+  "img",
+  "ins",
+  "kbd",
+  "li",
+  "main",
+  "mark",
+  "meter",
+  "nav",
+  "ol",
+  "p",
+  "pre",
+  "progress",
+  "q",
+  "s",
+  "samp",
+  "section",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "summary",
+  "sup",
+  "svg",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "tr",
+  "u",
+  "ul",
+  "var",
+  "wbr"
+]);
+var HTML_VOID = /* @__PURE__ */ new Set(["br", "col", "hr", "img", "wbr"]);
+var HEAD_TAGS = /* @__PURE__ */ new Set(["meta", "title", "style"]);
+var SVG_TAGS = /* @__PURE__ */ new Set([
+  "a",
+  "circle",
+  "clipPath",
+  "defs",
+  "desc",
+  "ellipse",
+  "g",
+  "line",
+  "linearGradient",
+  "marker",
+  "mask",
+  "path",
+  "pattern",
+  "polygon",
+  "polyline",
+  "radialGradient",
+  "rect",
+  "stop",
+  "svg",
+  "symbol",
+  "text",
+  "title",
+  "tspan"
+]);
+var GLOBAL_ATTRIBUTES = /* @__PURE__ */ new Set([
+  "class",
+  "dir",
+  "hidden",
+  "id",
+  "lang",
+  "role",
+  "style",
+  "title",
+  "translate"
+]);
+var set = (...names) => new Set(names);
+var TAG_ATTRIBUTES = Object.assign(/* @__PURE__ */ Object.create(null), {
+  a: set("href"),
+  img: set("src", "alt", "width", "height", "decoding", "loading"),
+  ol: set("start", "reversed", "type"),
+  li: set("value"),
+  td: set("colspan", "rowspan", "headers"),
+  th: set("colspan", "rowspan", "headers", "scope", "abbr"),
+  col: set("span"),
+  colgroup: set("span"),
+  time: set("datetime"),
+  del: set("datetime"),
+  ins: set("datetime"),
+  data: set("value"),
+  details: set("open"),
+  meter: set("value", "min", "max", "low", "high", "optimum"),
+  progress: set("value", "max"),
+  html: set("lang", "dir"),
+  head: set()
+});
+var SVG_ATTRIBUTES = /* @__PURE__ */ new Set([
+  "clip-path",
+  "clip-rule",
+  "clipPathUnits",
+  "cx",
+  "cy",
+  "d",
+  "dominant-baseline",
+  "dx",
+  "dy",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "filter",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "fx",
+  "fy",
+  "gradientTransform",
+  "gradientUnits",
+  "height",
+  "lengthAdjust",
+  "letter-spacing",
+  "marker-end",
+  "marker-mid",
+  "marker-start",
+  "markerHeight",
+  "markerUnits",
+  "markerWidth",
+  "mask",
+  "maskContentUnits",
+  "maskUnits",
+  "offset",
+  "opacity",
+  "orient",
+  "pathLength",
+  "patternContentUnits",
+  "patternTransform",
+  "patternUnits",
+  "points",
+  "preserveAspectRatio",
+  "r",
+  "refX",
+  "refY",
+  "rotate",
+  "rx",
+  "ry",
+  "spreadMethod",
+  "stop-color",
+  "stop-opacity",
+  "stroke",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-opacity",
+  "stroke-width",
+  "text-anchor",
+  "textLength",
+  "transform",
+  "vector-effect",
+  "viewBox",
+  "visibility",
+  "width",
+  "x",
+  "x1",
+  "x2",
+  "xmlns",
+  "xmlns:xlink",
+  "y",
+  "y1",
+  "y2"
+]);
+var CSS_AT_RULES = /* @__PURE__ */ new Set(["container", "keyframes", "layer", "media", "supports"]);
+var CSS_LOADING_FUNCTIONS = /* @__PURE__ */ new Set([
+  "url",
+  "src",
+  "image",
+  "image-set",
+  "-webkit-image-set",
+  "cross-fade",
+  "-webkit-cross-fade",
+  "element",
+  "-moz-element",
+  "paint",
+  "expression",
+  "-webkit-named-image",
+  "-webkit-canvas"
+]);
+var CSS_FORBIDDEN_PROPERTIES = /* @__PURE__ */ new Set([
+  "behavior",
+  "-moz-binding",
+  "-webkit-user-modify",
+  "user-modify"
+]);
+var IMAGE_DATA_TYPES = /* @__PURE__ */ new Set(["png", "jpeg", "gif", "webp"]);
+var ARIA_OR_DATA = /^(?:aria-[a-z]+|data-[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+function isAriaOrData(name) {
+  return ARIA_OR_DATA.test(name);
+}
+
+// ../libre/src/css.ts
+var BACKSLASH = 92;
+var QUOTE = 34;
+var APOSTROPHE = 39;
+var SLASH = 47;
+var STAR = 42;
+var AT = 64;
+var HASH = 35;
+var OPEN_PAREN = 40;
+var CLOSE_PAREN = 41;
+var OPEN_BRACKET = 91;
+var CLOSE_BRACKET = 93;
+var OPEN_BRACE = 123;
+var CLOSE_BRACE = 125;
+var SEMICOLON = 59;
+var HYPHEN = 45;
+var UNDERSCORE = 95;
+var LF = 10;
+var CR = 13;
+var FF = 12;
+var VIEWPORT_HEIGHT_UNITS = /* @__PURE__ */ new Set(["vh", "svh", "lvh", "dvh", "vmin", "vmax", "vb", "svb", "lvb", "dvb"]);
+function isViewportHeight(name) {
+  let j = name.charCodeAt(0) === HYPHEN ? 1 : 0;
+  const digits = j;
+  while (j < name.length && isDigit(name.charCodeAt(j))) j++;
+  if (j === digits) return false;
+  if (name.charCodeAt(j) === 101) {
+    let k = j + 1;
+    if (name.charCodeAt(k) === HYPHEN) k++;
+    const exponent = k;
+    while (k < name.length && isDigit(name.charCodeAt(k))) k++;
+    if (k > exponent) j = k;
+  }
+  return VIEWPORT_HEIGHT_UNITS.has(name.slice(j));
+}
+var ID_MAX = 64;
+var isNewline = (u) => u === LF || u === CR || u === FF;
+var isCssSpace = (u) => u === 32 || u === 9 || isNewline(u);
+var isNameUnit = (u) => isLetter(u) || isDigit(u) || u === HYPHEN || u === UNDERSCORE || u >= 128;
+function isLocalReference(text2) {
+  if (text2.length < 2 || text2.length > ID_MAX + 1 || text2.charCodeAt(0) !== HASH || !isLetter(text2.charCodeAt(1))) {
+    return false;
+  }
+  for (let j = 2; j < text2.length; j++) {
+    const u = text2.charCodeAt(j);
+    if (!isLetter(u) && !isDigit(u) && u !== HYPHEN && u !== UNDERSCORE) return false;
+  }
+  return true;
+}
+function cssNameAt(text2, offset) {
+  let j = offset;
+  while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
+  return foldAscii(text2.slice(offset, j));
+}
+var Stop = class {
+  constructor(issue2) {
+    this.issue = issue2;
+  }
+  issue;
+};
+var stop = (code, offset) => {
+  throw new Stop({ code, offset });
+};
+function readString(text2, start) {
+  const quote = text2.charCodeAt(start);
+  let i = start + 1;
+  while (i < text2.length) {
+    const u = text2.charCodeAt(i);
+    if (u === quote) return i + 1;
+    if (isNewline(u)) stop("css-malformed", start);
+    if (u === BACKSLASH) {
+      if (i + 1 >= text2.length) stop("css-malformed", start);
+      if (isHexDigit(text2.charCodeAt(i + 1))) stop("css-escape-forbidden", i);
+      i += 2;
+      continue;
+    }
+    i++;
+  }
+  return stop("css-malformed", start);
+}
+var skipSpaces = (text2, i) => {
+  while (i < text2.length && isCssSpace(text2.charCodeAt(i))) i++;
+  return i;
+};
+function readUrl(text2, start, open) {
+  let i = skipSpaces(text2, open + 1);
+  let content;
+  const u = text2.charCodeAt(i);
+  if (u === QUOTE || u === APOSTROPHE) {
+    const end = readString(text2, i);
+    content = text2.slice(i + 1, end - 1);
+    i = end;
+  } else {
+    const from = i;
+    while (i < text2.length && text2.charCodeAt(i) !== CLOSE_PAREN && !isCssSpace(text2.charCodeAt(i))) {
+      if (text2.charCodeAt(i) === BACKSLASH) stop("css-escape-forbidden", i);
+      i++;
+    }
+    content = text2.slice(from, i);
+  }
+  i = skipSpaces(text2, i);
+  if (i >= text2.length) stop("css-malformed", start);
+  if (text2.charCodeAt(i) !== CLOSE_PAREN || !isLocalReference(content)) stop("css-url-not-allowed", start);
+  return i + 1;
+}
+function readAttr(text2, start, open) {
+  let i = skipSpaces(text2, open + 1);
+  const from = i;
+  while (i < text2.length && isNameUnit(text2.charCodeAt(i))) i++;
+  const named = i > from;
+  i = skipSpaces(text2, i);
+  if (!named || text2.charCodeAt(i) !== CLOSE_PAREN) stop("css-function-not-allowed", start);
+  return i + 1;
+}
+function checkCss(text2, mode) {
+  try {
+    read(text2, mode);
+    return null;
+  } catch (e) {
+    if (e instanceof Stop) return e.issue;
+    throw e;
+  }
+}
+function read(text2, mode) {
+  const stack = [];
+  let braces = 0;
+  let brackets = 0;
+  let i = 0;
+  while (i < text2.length) {
+    const u = text2.charCodeAt(i);
+    if (u === SLASH && text2.charCodeAt(i + 1) === STAR) {
+      const end = text2.indexOf("*/", i + 2);
+      if (end < 0) stop("css-malformed", i);
+      i = end + 2;
+    } else if (u === QUOTE || u === APOSTROPHE) {
+      i = readString(text2, i);
+    } else if (u === BACKSLASH) {
+      stop("css-escape-forbidden", i);
+    } else if (u === AT && i + 1 < text2.length && isNameUnit(text2.charCodeAt(i + 1))) {
+      let j = i + 1;
+      while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
+      if (!CSS_AT_RULES.has(foldAscii(text2.slice(i + 1, j)))) stop("css-at-rule-not-allowed", i);
+      i = j;
+    } else if (isNameUnit(u)) {
+      let j = i + 1;
+      while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
+      const name = foldAscii(text2.slice(i, j));
+      if (text2.charCodeAt(i - 1) !== HASH && isViewportHeight(name)) stop("css-unit-not-allowed", i);
+      if (text2.charCodeAt(j) === OPEN_PAREN) {
+        if (name === "url") {
+          i = readUrl(text2, i, j);
+          continue;
+        }
+        if (name === "attr") {
+          i = readAttr(text2, i, j);
+          continue;
+        }
+        if (CSS_LOADING_FUNCTIONS.has(name)) stop("css-function-not-allowed", i);
+      } else if (CSS_FORBIDDEN_PROPERTIES.has(name)) {
+        stop("css-property-not-allowed", i);
+      }
+      i = j;
+    } else if (u === OPEN_PAREN || u === OPEN_BRACKET) {
+      if (++brackets > LIBRE_FLOOR.cssBrackets) stop("css-too-deep", i);
+      stack.push({ closer: u === OPEN_PAREN ? CLOSE_PAREN : CLOSE_BRACKET, offset: i });
+      i++;
+    } else if (u === OPEN_BRACE) {
+      if (mode !== "sheet") stop("css-malformed", i);
+      if (++braces > LIBRE_FLOOR.cssDepth) stop("css-too-deep", i);
+      stack.push({ closer: CLOSE_BRACE, offset: i });
+      i++;
+    } else if (u === CLOSE_PAREN || u === CLOSE_BRACKET || u === CLOSE_BRACE) {
+      const top = stack.pop();
+      if (top === void 0 || top.closer !== u) stop("css-malformed", i);
+      if (u === CLOSE_BRACE) braces--;
+      else brackets--;
+      i++;
+    } else if (u === SEMICOLON && mode === "value") {
+      stop("css-malformed", i);
+    } else {
+      i++;
+    }
+  }
+  const unclosed = stack.pop();
+  if (unclosed !== void 0) stop("css-malformed", unclosed.offset);
+}
 
 // ../protocol/src/limits.ts
 var LANG_UI = "prisme-ui";
@@ -432,8 +889,8 @@ function parseDesign(code) {
   return { design: { header, source }, issues };
 }
 var PAGE_KEYS = ["id", "titre", "v", "pour", "sources", "pack"];
-var CR = 13;
-var LF = 10;
+var CR2 = 13;
+var LF2 = 10;
 function isSeparatorLine(line) {
   return /^[ \t]*---[ \t]*$/.test(line);
 }
@@ -450,10 +907,10 @@ function parsePage(code) {
   let lineStart = 0;
   for (let i = 0; i < code.length; i++) {
     const unit = code.charCodeAt(i);
-    if (unit === CR && code.charCodeAt(i + 1) !== LF) {
+    if (unit === CR2 && code.charCodeAt(i + 1) !== LF2) {
       return { issues: [{ code: "char-forbidden", message: "the carriage return U+000D alone is not allowed: end lines with \\n (or \\r\\n in the file)", line, column: i - lineStart + 1 }] };
     }
-    if (unit === LF) {
+    if (unit === LF2) {
       line++;
       lineStart = i + 1;
     }
@@ -559,538 +1016,6 @@ function parseTarget(target) {
 
 // ../protocol/src/compose.ts
 var LIST_TARGET = "prisme:";
-
-// src/config.ts
-var KEYS = /* @__PURE__ */ new Set(["sender", "easycoreBin", "buzzBin", "nodeBin", "owner"]);
-function unsafe(code, message) {
-  throw new KitError(6, code, message);
-}
-function libreConfigDir(home) {
-  return join2(home, ".easycore", "prisme-libre");
-}
-function loadLibreConfig(home) {
-  const dir = libreConfigDir(home);
-  const file = join2(dir, "config.json");
-  try {
-    if (lstatSync(dir).isSymbolicLink()) unsafe("config-unsafe", "the configuration folder must not be a symbolic link");
-  } catch (e) {
-    if (e instanceof KitError) throw e;
-    return unsafe("config-missing", `no configuration at ${file}`);
-  }
-  let fd;
-  try {
-    fd = openSync2(file, constants2.O_RDONLY | constants2.O_NOFOLLOW);
-  } catch (e) {
-    const code = e.code;
-    if (code === "ENOENT") return unsafe("config-missing", `no configuration at ${file}`);
-    return unsafe("config-unsafe", code === "ELOOP" ? "the configuration must be a regular file, not a link" : "the configuration cannot be opened");
-  }
-  let text2;
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) unsafe("config-unsafe", "the configuration must be a regular file, not a link");
-    if (stat.uid !== userInfo().uid) unsafe("config-unsafe", "the configuration must belong to the current user");
-    if ((stat.mode & 63) !== 0) unsafe("config-unsafe", "the configuration must not be readable or writable by group or others (chmod 600)");
-    text2 = readFileSync(fd, "utf8");
-  } finally {
-    closeSync2(fd);
-  }
-  let value;
-  try {
-    value = JSON.parse(text2);
-  } catch {
-    return unsafe("config-invalid", "the configuration is not valid JSON");
-  }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) unsafe("config-invalid", "the configuration must be a JSON object");
-  const o = value;
-  const unknown = Object.keys(o).filter((k) => !KEYS.has(k));
-  if (unknown.length > 0) unsafe("config-invalid", `unknown configuration keys: ${unknown.join(", ")}`);
-  const { sender, easycoreBin, buzzBin, nodeBin, owner } = o;
-  if (sender !== void 0 && sender !== "easycore" && sender !== "buzz") unsafe("config-invalid", "sender must be easycore or buzz");
-  const absolute = (v) => typeof v === "string" && isAbsolute2(v);
-  if (sender === "buzz" ? !absolute(buzzBin) : buzzBin !== void 0 && !absolute(buzzBin)) {
-    unsafe("config-invalid", "buzzBin must be an absolute path");
-  }
-  if (sender === "buzz" ? easycoreBin !== void 0 && !absolute(easycoreBin) : !absolute(easycoreBin)) {
-    unsafe("config-invalid", "easycoreBin must be an absolute path");
-  }
-  if (!absolute(nodeBin)) unsafe("config-invalid", "nodeBin must be an absolute path");
-  if (owner !== void 0 && (typeof owner !== "string" || !PUBKEY_PATTERN.test(owner))) {
-    unsafe("config-invalid", "owner must be a public key of 64 lowercase hexadecimal characters");
-  }
-  const rest = { nodeBin, ...owner === void 0 ? {} : { owner }, dir };
-  if (sender === "buzz") {
-    return { sender, buzzBin, ...easycoreBin === void 0 ? {} : { easycoreBin }, ...rest };
-  }
-  return {
-    ...sender === void 0 ? {} : { sender },
-    easycoreBin,
-    ...buzzBin === void 0 ? {} : { buzzBin },
-    ...rest
-  };
-}
-
-// ../libre/src/ascii.ts
-var isLower = (u) => u >= 97 && u <= 122;
-var isUpper = (u) => u >= 65 && u <= 90;
-var isDigit = (u) => u >= 48 && u <= 57;
-var isLetter = (u) => isLower(u) || isUpper(u);
-var isHexDigit = (u) => isDigit(u) || u >= 65 && u <= 70 || u >= 97 && u <= 102;
-var foldUnit = (u) => isUpper(u) ? u + 32 : u;
-function foldAscii(name) {
-  let out = "";
-  for (let j = 0; j < name.length; j++) out += String.fromCharCode(foldUnit(name.charCodeAt(j)));
-  return out;
-}
-var shown = (name, max = 30) => name.length > max ? `${name.slice(0, max - 1)}\u2026` : name;
-
-// ../libre/src/limits.ts
-var LIBRE_FLOOR = {
-  /** Octets UTF-8 du corps seul, comme parsePage : égal à LIMITS.pageBytes du protocole. */
-  bytes: 6e4,
-  elements: 5e3,
-  depth: 32,
-  attributesPerTag: 32,
-  attributeChars: 8e3,
-  styleSheets: 16,
-  cssDepth: 8,
-  issuesMax: 20,
-  /** Parenthèses et crochets ouverts à la fois dans le CSS, fonctions comprises ; les accolades ont cssDepth. */
-  cssBrackets: 32,
-  /** Liens listés sous le cadre ; au-delà, « et N autres liens ». */
-  linksListed: 50,
-  /**
-   * Octets UTF-8 d'un fichier SVG du design system (assets/), écart L23 : deux fois le logo officiel (120 127 octets),
-   * arrondi à 256 Kio. Un svg écrit dans une page reste sous bytes.
-   */
-  svgFileBytes: 262144,
-  /**
-   * Octets des images du design system citées par une page : chaque citation pack:<nom> compte le poids de l'image, que
-   * le Plugin recopie en entier dans le document du cadre. 1 Mio, le poids de tout le design (DESIGN_BYTES_MAX).
-   */
-  packImagesBytes: 1048576
-};
-
-// ../libre/src/tables.ts
-var HTML_TAGS = /* @__PURE__ */ new Set([
-  "a",
-  "abbr",
-  "address",
-  "article",
-  "aside",
-  "b",
-  "blockquote",
-  "br",
-  "caption",
-  "cite",
-  "code",
-  "col",
-  "colgroup",
-  "data",
-  "dd",
-  "del",
-  "details",
-  "dfn",
-  "div",
-  "dl",
-  "dt",
-  "em",
-  "figcaption",
-  "figure",
-  "footer",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "header",
-  "hgroup",
-  "hr",
-  "i",
-  "img",
-  "ins",
-  "kbd",
-  "li",
-  "main",
-  "mark",
-  "meter",
-  "nav",
-  "ol",
-  "p",
-  "pre",
-  "progress",
-  "q",
-  "s",
-  "samp",
-  "section",
-  "small",
-  "span",
-  "strong",
-  "sub",
-  "summary",
-  "sup",
-  "svg",
-  "table",
-  "tbody",
-  "td",
-  "tfoot",
-  "th",
-  "thead",
-  "time",
-  "tr",
-  "u",
-  "ul",
-  "var",
-  "wbr"
-]);
-var HTML_VOID = /* @__PURE__ */ new Set(["br", "col", "hr", "img", "wbr"]);
-var HEAD_TAGS = /* @__PURE__ */ new Set(["meta", "title", "style"]);
-var SVG_TAGS = /* @__PURE__ */ new Set([
-  "a",
-  "circle",
-  "clipPath",
-  "defs",
-  "desc",
-  "ellipse",
-  "g",
-  "line",
-  "linearGradient",
-  "marker",
-  "mask",
-  "path",
-  "pattern",
-  "polygon",
-  "polyline",
-  "radialGradient",
-  "rect",
-  "stop",
-  "svg",
-  "symbol",
-  "text",
-  "title",
-  "tspan"
-]);
-var GLOBAL_ATTRIBUTES = /* @__PURE__ */ new Set([
-  "class",
-  "dir",
-  "hidden",
-  "id",
-  "lang",
-  "role",
-  "style",
-  "title",
-  "translate"
-]);
-var set = (...names) => new Set(names);
-var TAG_ATTRIBUTES = Object.assign(/* @__PURE__ */ Object.create(null), {
-  a: set("href"),
-  img: set("src", "alt", "width", "height", "decoding", "loading"),
-  ol: set("start", "reversed", "type"),
-  li: set("value"),
-  td: set("colspan", "rowspan", "headers"),
-  th: set("colspan", "rowspan", "headers", "scope", "abbr"),
-  col: set("span"),
-  colgroup: set("span"),
-  time: set("datetime"),
-  del: set("datetime"),
-  ins: set("datetime"),
-  data: set("value"),
-  details: set("open"),
-  meter: set("value", "min", "max", "low", "high", "optimum"),
-  progress: set("value", "max"),
-  html: set("lang", "dir"),
-  head: set()
-});
-var SVG_ATTRIBUTES = /* @__PURE__ */ new Set([
-  "clip-path",
-  "clip-rule",
-  "clipPathUnits",
-  "cx",
-  "cy",
-  "d",
-  "dominant-baseline",
-  "dx",
-  "dy",
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "filter",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "fx",
-  "fy",
-  "gradientTransform",
-  "gradientUnits",
-  "height",
-  "lengthAdjust",
-  "letter-spacing",
-  "marker-end",
-  "marker-mid",
-  "marker-start",
-  "markerHeight",
-  "markerUnits",
-  "markerWidth",
-  "mask",
-  "maskContentUnits",
-  "maskUnits",
-  "offset",
-  "opacity",
-  "orient",
-  "pathLength",
-  "patternContentUnits",
-  "patternTransform",
-  "patternUnits",
-  "points",
-  "preserveAspectRatio",
-  "r",
-  "refX",
-  "refY",
-  "rotate",
-  "rx",
-  "ry",
-  "spreadMethod",
-  "stop-color",
-  "stop-opacity",
-  "stroke",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-miterlimit",
-  "stroke-opacity",
-  "stroke-width",
-  "text-anchor",
-  "textLength",
-  "transform",
-  "vector-effect",
-  "viewBox",
-  "visibility",
-  "width",
-  "x",
-  "x1",
-  "x2",
-  "xmlns",
-  "xmlns:xlink",
-  "y",
-  "y1",
-  "y2"
-]);
-var CSS_AT_RULES = /* @__PURE__ */ new Set(["container", "keyframes", "layer", "media", "supports"]);
-var CSS_LOADING_FUNCTIONS = /* @__PURE__ */ new Set([
-  "url",
-  "src",
-  "image",
-  "image-set",
-  "-webkit-image-set",
-  "cross-fade",
-  "-webkit-cross-fade",
-  "element",
-  "-moz-element",
-  "paint",
-  "expression",
-  "-webkit-named-image",
-  "-webkit-canvas"
-]);
-var CSS_FORBIDDEN_PROPERTIES = /* @__PURE__ */ new Set([
-  "behavior",
-  "-moz-binding",
-  "-webkit-user-modify",
-  "user-modify"
-]);
-var IMAGE_DATA_TYPES = /* @__PURE__ */ new Set(["png", "jpeg", "gif", "webp"]);
-var ARIA_OR_DATA = /^(?:aria-[a-z]+|data-[a-z0-9]+(?:-[a-z0-9]+)*)$/;
-function isAriaOrData(name) {
-  return ARIA_OR_DATA.test(name);
-}
-
-// ../libre/src/css.ts
-var BACKSLASH = 92;
-var QUOTE = 34;
-var APOSTROPHE = 39;
-var SLASH = 47;
-var STAR = 42;
-var AT = 64;
-var HASH = 35;
-var OPEN_PAREN = 40;
-var CLOSE_PAREN = 41;
-var OPEN_BRACKET = 91;
-var CLOSE_BRACKET = 93;
-var OPEN_BRACE = 123;
-var CLOSE_BRACE = 125;
-var SEMICOLON = 59;
-var HYPHEN = 45;
-var UNDERSCORE = 95;
-var LF2 = 10;
-var CR2 = 13;
-var FF = 12;
-var VIEWPORT_HEIGHT_UNITS = /* @__PURE__ */ new Set(["vh", "svh", "lvh", "dvh", "vmin", "vmax", "vb", "svb", "lvb", "dvb"]);
-function isViewportHeight(name) {
-  let j = name.charCodeAt(0) === HYPHEN ? 1 : 0;
-  const digits = j;
-  while (j < name.length && isDigit(name.charCodeAt(j))) j++;
-  if (j === digits) return false;
-  if (name.charCodeAt(j) === 101) {
-    let k = j + 1;
-    if (name.charCodeAt(k) === HYPHEN) k++;
-    const exponent = k;
-    while (k < name.length && isDigit(name.charCodeAt(k))) k++;
-    if (k > exponent) j = k;
-  }
-  return VIEWPORT_HEIGHT_UNITS.has(name.slice(j));
-}
-var ID_MAX = 64;
-var isNewline = (u) => u === LF2 || u === CR2 || u === FF;
-var isCssSpace = (u) => u === 32 || u === 9 || isNewline(u);
-var isNameUnit = (u) => isLetter(u) || isDigit(u) || u === HYPHEN || u === UNDERSCORE || u >= 128;
-function isLocalReference(text2) {
-  if (text2.length < 2 || text2.length > ID_MAX + 1 || text2.charCodeAt(0) !== HASH || !isLetter(text2.charCodeAt(1))) {
-    return false;
-  }
-  for (let j = 2; j < text2.length; j++) {
-    const u = text2.charCodeAt(j);
-    if (!isLetter(u) && !isDigit(u) && u !== HYPHEN && u !== UNDERSCORE) return false;
-  }
-  return true;
-}
-function cssNameAt(text2, offset) {
-  let j = offset;
-  while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
-  return foldAscii(text2.slice(offset, j));
-}
-var Stop = class {
-  constructor(issue2) {
-    this.issue = issue2;
-  }
-  issue;
-};
-var stop = (code, offset) => {
-  throw new Stop({ code, offset });
-};
-function readString(text2, start) {
-  const quote = text2.charCodeAt(start);
-  let i = start + 1;
-  while (i < text2.length) {
-    const u = text2.charCodeAt(i);
-    if (u === quote) return i + 1;
-    if (isNewline(u)) stop("css-malformed", start);
-    if (u === BACKSLASH) {
-      if (i + 1 >= text2.length) stop("css-malformed", start);
-      if (isHexDigit(text2.charCodeAt(i + 1))) stop("css-escape-forbidden", i);
-      i += 2;
-      continue;
-    }
-    i++;
-  }
-  return stop("css-malformed", start);
-}
-var skipSpaces = (text2, i) => {
-  while (i < text2.length && isCssSpace(text2.charCodeAt(i))) i++;
-  return i;
-};
-function readUrl(text2, start, open) {
-  let i = skipSpaces(text2, open + 1);
-  let content;
-  const u = text2.charCodeAt(i);
-  if (u === QUOTE || u === APOSTROPHE) {
-    const end = readString(text2, i);
-    content = text2.slice(i + 1, end - 1);
-    i = end;
-  } else {
-    const from = i;
-    while (i < text2.length && text2.charCodeAt(i) !== CLOSE_PAREN && !isCssSpace(text2.charCodeAt(i))) {
-      if (text2.charCodeAt(i) === BACKSLASH) stop("css-escape-forbidden", i);
-      i++;
-    }
-    content = text2.slice(from, i);
-  }
-  i = skipSpaces(text2, i);
-  if (i >= text2.length) stop("css-malformed", start);
-  if (text2.charCodeAt(i) !== CLOSE_PAREN || !isLocalReference(content)) stop("css-url-not-allowed", start);
-  return i + 1;
-}
-function readAttr(text2, start, open) {
-  let i = skipSpaces(text2, open + 1);
-  const from = i;
-  while (i < text2.length && isNameUnit(text2.charCodeAt(i))) i++;
-  const named = i > from;
-  i = skipSpaces(text2, i);
-  if (!named || text2.charCodeAt(i) !== CLOSE_PAREN) stop("css-function-not-allowed", start);
-  return i + 1;
-}
-function checkCss(text2, mode) {
-  try {
-    read(text2, mode);
-    return null;
-  } catch (e) {
-    if (e instanceof Stop) return e.issue;
-    throw e;
-  }
-}
-function read(text2, mode) {
-  const stack = [];
-  let braces = 0;
-  let brackets = 0;
-  let i = 0;
-  while (i < text2.length) {
-    const u = text2.charCodeAt(i);
-    if (u === SLASH && text2.charCodeAt(i + 1) === STAR) {
-      const end = text2.indexOf("*/", i + 2);
-      if (end < 0) stop("css-malformed", i);
-      i = end + 2;
-    } else if (u === QUOTE || u === APOSTROPHE) {
-      i = readString(text2, i);
-    } else if (u === BACKSLASH) {
-      stop("css-escape-forbidden", i);
-    } else if (u === AT && i + 1 < text2.length && isNameUnit(text2.charCodeAt(i + 1))) {
-      let j = i + 1;
-      while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
-      if (!CSS_AT_RULES.has(foldAscii(text2.slice(i + 1, j)))) stop("css-at-rule-not-allowed", i);
-      i = j;
-    } else if (isNameUnit(u)) {
-      let j = i + 1;
-      while (j < text2.length && isNameUnit(text2.charCodeAt(j))) j++;
-      const name = foldAscii(text2.slice(i, j));
-      if (text2.charCodeAt(i - 1) !== HASH && isViewportHeight(name)) stop("css-unit-not-allowed", i);
-      if (text2.charCodeAt(j) === OPEN_PAREN) {
-        if (name === "url") {
-          i = readUrl(text2, i, j);
-          continue;
-        }
-        if (name === "attr") {
-          i = readAttr(text2, i, j);
-          continue;
-        }
-        if (CSS_LOADING_FUNCTIONS.has(name)) stop("css-function-not-allowed", i);
-      } else if (CSS_FORBIDDEN_PROPERTIES.has(name)) {
-        stop("css-property-not-allowed", i);
-      }
-      i = j;
-    } else if (u === OPEN_PAREN || u === OPEN_BRACKET) {
-      if (++brackets > LIBRE_FLOOR.cssBrackets) stop("css-too-deep", i);
-      stack.push({ closer: u === OPEN_PAREN ? CLOSE_PAREN : CLOSE_BRACKET, offset: i });
-      i++;
-    } else if (u === OPEN_BRACE) {
-      if (mode !== "sheet") stop("css-malformed", i);
-      if (++braces > LIBRE_FLOOR.cssDepth) stop("css-too-deep", i);
-      stack.push({ closer: CLOSE_BRACE, offset: i });
-      i++;
-    } else if (u === CLOSE_PAREN || u === CLOSE_BRACKET || u === CLOSE_BRACE) {
-      const top = stack.pop();
-      if (top === void 0 || top.closer !== u) stop("css-malformed", i);
-      if (u === CLOSE_BRACE) braces--;
-      else brackets--;
-      i++;
-    } else if (u === SEMICOLON && mode === "value") {
-      stop("css-malformed", i);
-    } else {
-      i++;
-    }
-  }
-  const unclosed = stack.pop();
-  if (unclosed !== void 0) stop("css-malformed", unclosed.offset);
-}
 
 // ../libre/src/entities.ts
 var NAMED_ENTITIES = [
@@ -2032,11 +1957,76 @@ var CATEGORY_BACKGROUND_MIX = 0.16;
 var MIX_PERCENT = Math.round(THEME_TEXT_MIX * 100);
 var BACKGROUND_PERCENT = Math.round(CATEGORY_BACKGROUND_MIX * 100);
 
+// ../libre/src/answer.ts
+var ANSWER_PREFIX = "reponse-";
+var ANSWER_VALUE_MAX = 32;
+var ANSWERS_MAX = 20;
+var RESERVED_ATTRIBUTE_PREFIX = "data-prisme-";
+var OLD_READER_ATTRIBUTE = "data-prisme-ancien";
+var OLD_READER_TEXT = "Pour r\xE9pondre depuis cette page, mettez \xE0 jour Prisme Libre.";
+var VALUE_PATTERN = new RegExp(`^[a-z0-9][a-z0-9-]{0,${ANSWER_VALUE_MAX - 1}}$`);
+var VERSION_PATTERN2 = /^[1-9][0-9]*$/;
+var EVENT_ID_PATTERN = /^[0-9a-f]{64}$/;
+var ANSWER_HREF_PREFIX = `#${ANSWER_PREFIX}`;
+var MARKER_OPEN = "[prisme-libre:reponse ";
+var MARKER_CLOSE = "]";
+var NO_DATA = "-";
+var LF4 = "\n";
+var CR4 = 13;
+function isAnswerHref(href) {
+  return href.startsWith(ANSWER_HREF_PREFIX);
+}
+function answerOf(href) {
+  if (!isAnswerHref(href)) return null;
+  const value = href.slice(ANSWER_HREF_PREFIX.length);
+  return VALUE_PATTERN.test(value) ? value : null;
+}
+function answerValues(body) {
+  const values = [];
+  const stack = [body];
+  for (let node = stack.pop(); node !== void 0; node = stack.pop()) {
+    if (node.kind !== "element") continue;
+    if (node.name === "a" && !node.svg) {
+      const href = node.attrs.get("href");
+      const value = href === void 0 ? null : answerOf(href);
+      if (value !== null) values.push(value);
+    }
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      const child = node.children[i];
+      if (child !== void 0) stack.push(child);
+    }
+  }
+  return values;
+}
+function isTrailingBlank(unit) {
+  return isBlankUnit(unit) || unit === CR4;
+}
+function parseAnswerMarker(text2) {
+  let end = text2.length;
+  while (end > 0 && isTrailingBlank(text2.charCodeAt(end - 1))) end--;
+  const line = text2.slice(text2.lastIndexOf(LF4, end - 1) + 1, end);
+  if (!line.startsWith(MARKER_OPEN) || !line.endsWith(MARKER_CLOSE)) return null;
+  const fields = line.slice(MARKER_OPEN.length, line.length - MARKER_CLOSE.length).split(" ");
+  if (fields.length !== 5) return null;
+  const [id = "", v = "", value = "", pageEventId = "", data = ""] = fields;
+  if (id.length > LIMITS.idMaxLength || !ID_PATTERN.test(id)) return null;
+  if (!v.startsWith("v") || !VERSION_PATTERN2.test(v.slice(1))) return null;
+  const version = Number(v.slice(1));
+  if (!Number.isSafeInteger(version)) return null;
+  if (!VALUE_PATTERN.test(value) || !EVENT_ID_PATTERN.test(pageEventId)) return null;
+  if (data !== NO_DATA && !EVENT_ID_PATTERN.test(data)) return null;
+  return { id, version, value, pageEventId, dataEventId: data === NO_DATA ? null : data };
+}
+function isOldReaderNotice(element, parent) {
+  return parent.name === "body" && !parent.svg && parent.children.includes(element) && element.name === "p" && !element.svg && element.attrs.size === 1 && element.attrs.get(OLD_READER_ATTRIBUTE) === "" && element.children.every((child) => child.kind === "text");
+}
+
 // ../libre/src/links.ts
 var HTTPS = "https://";
 var PACK2 = "pack:";
 var LOCALHOST_SUFFIX = ".localhost";
 var MSG_LOCALHOST = "a link never names localhost nor a host under .localhost: those are the viewer's own machine";
+var MSG_ANSWER = "an answer is #reponse- then a value: a lowercase letter or digit, then lowercase letters, digits or -, 32 characters at most";
 var ID_MAX2 = 64;
 var IMAGE_NAME_MAX = 40;
 var HYPHEN4 = 45;
@@ -2072,6 +2062,13 @@ function isStrictBase64(text2) {
   return true;
 }
 function readLink(href, rule) {
+  if (isAnswerHref(href)) {
+    return answerOf(href) !== null ? { ok: true, kind: "anchor" } : {
+      ok: false,
+      code: "link-url-not-allowed",
+      message: MSG_ANSWER
+    };
+  }
   if (href.charCodeAt(0) === 35) {
     return isPageId(href.slice(1)) ? { ok: true, kind: "anchor" } : {
       ok: false,
@@ -2295,6 +2292,13 @@ var MSG_META = 'only <meta charset="utf-8"> is allowed in head';
 var MSG_CHARSET = 'write <meta charset="utf-8">, in lowercase, with double quotes';
 var MSG_TEXT_ONLY = "<title> holds text only: remove the tags inside it";
 var MSG_LINK_IN_LINK = "a link holds no other link, even through a table or an svg: close the first link before the next one";
+var MSG_ANSWER_ID = 'ids starting with reponse- are reserved for answers (<a href="#reponse-\u2026">): rename this id';
+var MSG_ANSWER_SVG = "an answer is an HTML <a>, not an svg <a>: move it out of the svg";
+var MSG_TOO_MANY_ANSWERS = `a page holds ${ANSWERS_MAX} answers at most, actualiser included: remove some`;
+var MSG_ANSWER_IN_POUR = "an answer cannot be inside a data-pour container: its rows are copied, and each copy would be another button";
+var MSG_RESERVED = "data-prisme- attributes are written by Prisme Libre, never by the page: remove it";
+var MSG_OLD_READER = "data-prisme-ancien is inserted by the publishing script, once, as a direct child of body holding text only: remove it";
+var POUR = "data-pour";
 var CSS_MESSAGES = {
   "css-url-not-allowed": "url() is allowed only as url(#id), a place in this page: the frame loads nothing",
   "css-escape-forbidden": "a backslash escape is not allowed in CSS: write the character itself",
@@ -2348,6 +2352,10 @@ var Checker = class {
   issues = [];
   /** Octets des images du Pack citées jusqu'ici, chaque citation comptée. */
   packBytes = 0;
+  /** Ancres de Réponse lues jusqu'ici : <a> HTML à la valeur bien écrite, comme answerValues, doublons compris. */
+  answers = 0;
+  /** Éléments lus jusqu'ici qui portent data-prisme-ancien, bien placés ou non. */
+  oldReaderNotices = 0;
   add(code, message, at2) {
     this.issues.push({ code, message, line: at2.line, column: at2.column });
     if (this.issues.length >= LIBRE_FLOOR.issuesMax) throw new Full();
@@ -2357,7 +2365,11 @@ var Checker = class {
     this.attributes(tree.head);
     this.head(tree.head);
     this.attributes(tree.body);
-    this.children(tree.body, [tree.html, tree.body], { p: false, a: false, heading: false });
+    this.children(
+      tree.body,
+      [tree.html, tree.body],
+      { p: false, a: false, heading: false, pour: tree.body.attrs.has(POUR) }
+    );
   }
   /** head : une meta charset="utf-8" au plus, un title de texte seul au plus, 16 style sans attribut au plus. */
   head(head) {
@@ -2441,12 +2453,13 @@ var Checker = class {
       this.add("content-not-allowed", placement, el.at);
       return;
     }
-    this.attributes(el);
+    this.attributes(el, within.pour, stack[stack.length - 1]);
     const html = !el.svg;
     this.children(el, [...stack, el], {
       p: within.p || html && el.name === "p",
       a: within.a || el.name === "a",
-      heading: within.heading || html && HEADINGS.has(el.name)
+      heading: within.heading || html && HEADINGS.has(el.name),
+      pour: within.pour || el.attrs.has(POUR)
     });
   }
   /** Le message si le navigateur placerait el autrement que l'arbre, sinon null. */
@@ -2486,8 +2499,11 @@ var Checker = class {
     if (el.name === "html" || el.name === "head") return TAG_ATTRIBUTES[el.name]?.has(name) === true;
     return GLOBAL_ATTRIBUTES.has(name) || isAriaOrData(name) || TAG_ATTRIBUTES[el.name]?.has(name) === true;
   }
-  /** Les attributs d'un élément, dans l'ordre écrit : nom, liste, puis valeur. */
-  attributes(el) {
+  /**
+   * Les attributs d'un élément, dans l'ordre écrit : nom, liste, préfixe réservé, puis valeur ; pour : un ancêtre porte
+   * data-pour ; parent : celui de l'élément (aucun pour html, head et body, lus par tree()).
+   */
+  attributes(el, pour = false, parent) {
     for (const [name, value] of el.attrs) {
       const at2 = el.attrAt.get(name) ?? el.at;
       if (isEventName(name)) {
@@ -2496,14 +2512,20 @@ var Checker = class {
         this.add("attribute-not-allowed", "write attribute names in lowercase", at2);
       } else if (!this.allowed(el, name)) {
         this.add("attribute-not-allowed", name === "target" ? "the viewer opens links itself; remove target" : name === "name" ? "name is not allowed on any element: use id" : `${shown(name)} is not allowed on <${shown(el.name)}>`, at2);
+      } else if (name.startsWith(RESERVED_ATTRIBUTE_PREFIX)) {
+        this.reserved(el, name, at2, parent);
       } else {
-        this.value(el, name, value, at2);
+        this.value(el, name, value, at2, pour);
       }
     }
   }
-  value(el, name, value, at2) {
+  value(el, name, value, at2, pour) {
     const cssAt = () => at2;
-    if (name === "style") {
+    if (name === "id") {
+      if (value.startsWith(ANSWER_PREFIX)) this.add("attribute-invalid", MSG_ANSWER_ID, at2);
+    } else if (name === "href" && el.svg && isAnswerHref(value)) {
+      this.add("link-url-not-allowed", MSG_ANSWER_SVG, at2);
+    } else if (name === "style") {
       this.css(value, checkCss(value, "declarations"), cssAt);
     } else if (el.svg && (name === "xmlns" || name === "xmlns:xlink")) {
       const expected = XMLNS[name];
@@ -2517,6 +2539,7 @@ var Checker = class {
     } else if (name === "href") {
       const link = readLink(value, this.context.links);
       if (!link.ok) this.add(link.code, link.message, at2);
+      else if (!el.svg && answerOf(value) !== null) this.answer(at2, pour);
     } else if (name === "src" && !el.svg && el.name === "img") {
       const image = imageSrcVerdict(value, this.context.images);
       if (!image.ok) this.add(image.code, image.message, at2);
@@ -2532,6 +2555,30 @@ var Checker = class {
     this.packBytes += this.context.images.size(name);
     if (before <= LIBRE_FLOOR.packImagesBytes && this.packBytes > LIBRE_FLOOR.packImagesBytes) {
       this.add("pack-images-too-heavy", `the pack images cited by this page weigh ${this.packBytes} bytes, each citation counted, ${LIBRE_FLOOR.packImagesBytes} at most: cite each image fewer times`, at2);
+    }
+  }
+  /**
+   * Une ancre de Réponse bien écrite d'un <a> HTML : refusée sous un conteneur data-pour, dont les lignes sont copiées
+   * (décision D6) ; comptée dans tous les cas. Le motif du compte est posé une fois, sur la (ANSWERS_MAX + 1)e.
+   */
+  answer(at2, pour) {
+    if (pour) this.add("content-not-allowed", MSG_ANSWER_IN_POUR, at2);
+    this.answers++;
+    if (this.answers === ANSWERS_MAX + 1) this.add("too-many-answers", MSG_TOO_MANY_ANSWERS, at2);
+  }
+  /**
+   * Un attribut data-prisme- écrit dans la page : refusé, sauf l'avertissement dans sa seule forme (§5.6), celle que
+   * le Kit écrit, <p data-prisme-ancien>texte</p> enfant direct de body, jugée par isOldReaderNotice comme le Plugin la
+   * juge, et porté par un seul élément du document : le second est refusé.
+   */
+  reserved(el, name, at2, parent) {
+    if (name !== OLD_READER_ATTRIBUTE) {
+      this.add("attribute-not-allowed", MSG_RESERVED, at2);
+      return;
+    }
+    this.oldReaderNotices++;
+    if (this.oldReaderNotices > 1 || parent === void 0 || !isOldReaderNotice(el, parent)) {
+      this.add("attribute-not-allowed", MSG_OLD_READER, at2);
     }
   }
   css(text2, issue2, position) {
@@ -2578,7 +2625,7 @@ function checkSvgFile(text2, maxBytes) {
         svg.at
       );
     }
-    checker.element(svg, [parsed.tree.html, body], { p: false, a: false, heading: false });
+    checker.element(svg, [parsed.tree.html, body], { p: false, a: false, heading: false, pour: false });
   } catch (e) {
     if (!(e instanceof Full)) throw e;
   }
@@ -2639,6 +2686,211 @@ function validateLibreFile(text2, context) {
     return { ok: false, issues: located.slice(0, LIBRE_FLOOR.issuesMax) };
   }
   return validateBody(page.body, context, page.bodyLine);
+}
+
+// src/answer.ts
+var EASYCORE_BINDING = "version-seule";
+var VERSION_ONLY_WARNING = "This answer is tied to the page id and version only: a forged page with the same id, or newer data, is not ruled out. Ask the reader for a written confirmation before any irreversible action.";
+var REPUBLISHED_HINT = "if the page was published with --intro, pass the same --intro; otherwise this file is not the one that was published";
+function bindingFor(sender, easycore = EASYCORE_BINDING) {
+  return sender === "buzz" ? "message-id" : easycore;
+}
+var readable = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 1;
+var isProof = (e) => e.status === void 0 && e.messageId !== "" && (e.kind !== "libre" || readable(e.version));
+var highest = (values) => values.reduce((max, v) => max === null || v > max ? v : max, null);
+function judgeAnswer(input) {
+  const { binding } = input;
+  const marker = parseAnswerMarker(input.text);
+  const page = parsePage(input.pageText).page;
+  const mine = marker === null ? [] : input.journal.map((e, at2) => ({ e, at: at2 })).filter(({ e }) => (e.kind === "libre" || e.kind === "donnees") && e.room === input.room && e.id === marker.id);
+  const pages = mine.filter(({ e }) => e.kind === "libre" && isProof(e));
+  const uncertain = mine.filter(({ e }) => !isProof(e));
+  const versions = mine.filter(({ e }) => e.kind === "libre" && readable(e.version)).map(({ e }) => e.version);
+  const expectedAuthor = page?.header.for ?? null;
+  const otherReader = expectedAuthor !== null && expectedAuthor.toLowerCase() !== input.author.toLowerCase();
+  const judgement = (verdict, indice) => ({
+    ok: true,
+    kind: "reponse",
+    id: marker?.id ?? null,
+    version: marker?.version ?? null,
+    value: marker?.value ?? null,
+    author: input.author,
+    verdict,
+    binding,
+    confirmationRequise: binding === "version-seule" || otherReader,
+    latestVersion: highest(versions),
+    expectedAuthor,
+    ...binding === "version-seule" ? { avertissement: VERSION_ONLY_WARNING } : {},
+    ...indice === void 0 ? {} : { indice },
+    errors: []
+  });
+  if (marker === null) return judgement("pas-une-reponse");
+  if (!page || page.header.id !== marker.id || page.header.version !== marker.version) return judgement("fichier-different");
+  const tree = parseLibreBody(page.body, page.bodyLine);
+  if (!tree.ok) return judgement("fichier-different");
+  if (!answerValues(tree.tree.body).includes(marker.value)) return judgement("valeur-inconnue");
+  const answered = (e) => e.version === marker.version && (binding === "version-seule" || e.messageId === marker.pageEventId);
+  const first = pages.find(({ e }) => answered(e));
+  if (first === void 0) return judgement("page-inconnue");
+  const data = binding === "version-seule" ? [] : mine.filter(({ e, at: at2 }) => at2 > first.at && e.kind === "donnees" && isProof(e)).map(({ e }) => e);
+  if (binding === "message-id" && marker.dataEventId !== null && !data.some((e) => e.messageId === marker.dataEventId)) {
+    return judgement("page-inconnue");
+  }
+  const last = pages[pages.length - 1];
+  if (last === void 0 || !answered(last.e) || (highest(versions) ?? 0) > marker.version) return judgement("perimee");
+  if (binding === "version-seule" && mine.filter(({ e }) => e.kind === "libre" && e.version === marker.version).length > 1) {
+    return judgement("perimee");
+  }
+  const after = uncertain.filter(({ at: at2 }) => at2 > last.at).map(({ e }) => e);
+  const outdates = binding === "message-id" ? after.length > 0 : after.some((e) => e.kind === "libre" && e.version !== marker.version);
+  if (outdates) return judgement("perimee");
+  if (binding === "message-id" && (data[data.length - 1]?.messageId ?? null) !== marker.dataEventId) return judgement("perimee");
+  if (last.e.sha256 !== input.publishedSha256) return judgement("fichier-different", REPUBLISHED_HINT);
+  return judgement("valable");
+}
+
+// src/config.ts
+import { closeSync as closeSync2, constants as constants2, fstatSync, lstatSync, openSync as openSync2, readFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { isAbsolute as isAbsolute2, join as join2 } from "node:path";
+var KEYS = /* @__PURE__ */ new Set(["sender", "easycoreBin", "buzzBin", "nodeBin", "owner"]);
+function unsafe(code, message) {
+  throw new KitError(6, code, message);
+}
+function libreConfigDir(home) {
+  return join2(home, ".easycore", "prisme-libre");
+}
+function loadLibreConfig(home) {
+  const dir = libreConfigDir(home);
+  const file = join2(dir, "config.json");
+  try {
+    if (lstatSync(dir).isSymbolicLink()) unsafe("config-unsafe", "the configuration folder must not be a symbolic link");
+  } catch (e) {
+    if (e instanceof KitError) throw e;
+    return unsafe("config-missing", `no configuration at ${file}`);
+  }
+  let fd;
+  try {
+    fd = openSync2(file, constants2.O_RDONLY | constants2.O_NOFOLLOW);
+  } catch (e) {
+    const code = e.code;
+    if (code === "ENOENT") return unsafe("config-missing", `no configuration at ${file}`);
+    return unsafe("config-unsafe", code === "ELOOP" ? "the configuration must be a regular file, not a link" : "the configuration cannot be opened");
+  }
+  let text2;
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) unsafe("config-unsafe", "the configuration must be a regular file, not a link");
+    if (stat.uid !== userInfo().uid) unsafe("config-unsafe", "the configuration must belong to the current user");
+    if ((stat.mode & 63) !== 0) unsafe("config-unsafe", "the configuration must not be readable or writable by group or others (chmod 600)");
+    text2 = readFileSync(fd, "utf8");
+  } finally {
+    closeSync2(fd);
+  }
+  let value;
+  try {
+    value = JSON.parse(text2);
+  } catch {
+    return unsafe("config-invalid", "the configuration is not valid JSON");
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) unsafe("config-invalid", "the configuration must be a JSON object");
+  const o = value;
+  const unknown = Object.keys(o).filter((k) => !KEYS.has(k));
+  if (unknown.length > 0) unsafe("config-invalid", `unknown configuration keys: ${unknown.join(", ")}`);
+  const { sender, easycoreBin, buzzBin, nodeBin, owner } = o;
+  if (sender !== void 0 && sender !== "easycore" && sender !== "buzz") unsafe("config-invalid", "sender must be easycore or buzz");
+  const absolute = (v) => typeof v === "string" && isAbsolute2(v);
+  if (sender === "buzz" ? !absolute(buzzBin) : buzzBin !== void 0 && !absolute(buzzBin)) {
+    unsafe("config-invalid", "buzzBin must be an absolute path");
+  }
+  if (sender === "buzz" ? easycoreBin !== void 0 && !absolute(easycoreBin) : !absolute(easycoreBin)) {
+    unsafe("config-invalid", "easycoreBin must be an absolute path");
+  }
+  if (!absolute(nodeBin)) unsafe("config-invalid", "nodeBin must be an absolute path");
+  if (owner !== void 0 && (typeof owner !== "string" || !PUBKEY_PATTERN.test(owner))) {
+    unsafe("config-invalid", "owner must be a public key of 64 lowercase hexadecimal characters");
+  }
+  const rest = { nodeBin, ...owner === void 0 ? {} : { owner }, dir };
+  if (sender === "buzz") {
+    return { sender, buzzBin, ...easycoreBin === void 0 ? {} : { easycoreBin }, ...rest };
+  }
+  return {
+    ...sender === void 0 ? {} : { sender },
+    easycoreBin,
+    ...buzzBin === void 0 ? {} : { buzzBin },
+    ...rest
+  };
+}
+
+// src/journal-read.ts
+import { closeSync as closeSync3, constants as constants3, fstatSync as fstatSync2, openSync as openSync3, readFileSync as readFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+var JournalReadError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "JournalReadError";
+  }
+};
+var isString = (v) => typeof v === "string";
+function entryOf(text2) {
+  let value;
+  try {
+    value = JSON.parse(text2);
+  } catch {
+    return null;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const o = value;
+  const { at: at2, kind, id, version, pack, room, messageId, status, sha256: sha2562, chars } = o;
+  if (!isString(at2) || !isString(kind) || !isString(id) || !isString(room) || !isString(messageId) || !isString(sha2562) || typeof chars !== "number") return null;
+  if (version !== void 0 && !(typeof version === "number" && Number.isSafeInteger(version) && version >= 1)) return null;
+  if (status !== void 0 && status !== "maybe-sent") return null;
+  let packRef;
+  if (pack !== void 0) {
+    if (pack === null || typeof pack !== "object") return null;
+    const { name, fingerprint } = pack;
+    if (!isString(name) || !isString(fingerprint)) return null;
+    packRef = { name, fingerprint };
+  }
+  return {
+    at: at2,
+    kind,
+    id,
+    ...version === void 0 ? {} : { version },
+    ...packRef === void 0 ? {} : { pack: packRef },
+    room,
+    messageId,
+    ...status === void 0 ? {} : { status },
+    sha256: sha2562,
+    chars
+  };
+}
+function readJournal(dir) {
+  const file = join3(dir, "journal.jsonl");
+  let fd;
+  try {
+    fd = openSync3(file, constants3.O_RDONLY | constants3.O_NOFOLLOW);
+  } catch (e) {
+    const code = e.code;
+    if (code === "ENOENT") return [];
+    throw new JournalReadError(code === "ELOOP" ? "the journal must be a regular file, not a link" : "the journal cannot be opened");
+  }
+  let text2;
+  try {
+    if (!fstatSync2(fd).isFile()) throw new JournalReadError("the journal must be a regular file");
+    text2 = readFileSync2(fd, "utf8");
+  } catch (e) {
+    if (e instanceof JournalReadError) throw e;
+    throw new JournalReadError("the journal cannot be read");
+  } finally {
+    closeSync3(fd);
+  }
+  const entries = [];
+  for (const line of text2.split("\n")) {
+    const entry = entryOf(line);
+    if (entry !== null) entries.push(entry);
+  }
+  return entries;
 }
 
 // ../libre-plugin/src/design.ts
@@ -3784,10 +4036,41 @@ function kitDesign() {
   return { context: designContext(design), pack: { name, fingerprint }, design };
 }
 
+// src/notice.ts
+var OLD_READER_NOTICE = `<p ${OLD_READER_ATTRIBUTE}>${OLD_READER_TEXT}</p>`;
+var BODY_OPEN = "<body";
+var QUOTE3 = 34;
+var GT2 = 62;
+function oldReaderNoticeAt(text2) {
+  const page = parsePage(text2).page;
+  const read2 = page === void 0 ? null : parseLibreBody(page.body, page.bodyLine);
+  if (read2 === null || !read2.ok) throw new Error("withOldReaderNotice: the page does not parse; check it first");
+  const { line, column } = read2.tree.body.at;
+  let lineStart = 0;
+  for (let l = 1; l < line; l++) lineStart = text2.indexOf("\n", lineStart) + 1;
+  const start = lineStart + column - 1;
+  if (!text2.startsWith(BODY_OPEN, start)) throw new Error("withOldReaderNotice: the body tag is not where the parser read it");
+  let quoted = false;
+  for (let i = start + BODY_OPEN.length; i < text2.length; i++) {
+    const unit = text2.charCodeAt(i);
+    if (unit === QUOTE3) quoted = !quoted;
+    else if (unit === GT2 && !quoted) {
+      const at2 = i + 1;
+      const lineOfGt = line + (text2.slice(start, at2).split("\n").length - 1);
+      return { index: at2, line: lineOfGt, column: at2 - (text2.lastIndexOf("\n", i) + 1) + 1 };
+    }
+  }
+  throw new Error("withOldReaderNotice: the body tag is not closed");
+}
+function withOldReaderNotice(text2) {
+  const { index } = oldReaderNoticeAt(text2);
+  return `${text2.slice(0, index)}${OLD_READER_NOTICE}${text2.slice(index)}`;
+}
+
 // src/transport.ts
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync as closeSync3, openSync as openSync3, readSync } from "node:fs";
+import { closeSync as closeSync4, openSync as openSync4, readSync } from "node:fs";
 var SendError = class extends Error {
   maybeSent;
   constructor(maybeSent, message) {
@@ -3875,7 +4158,7 @@ function isNodeScript(file) {
   if (/\.[cm]?js$/.test(file)) return true;
   let fd;
   try {
-    fd = openSync3(file, "r");
+    fd = openSync4(file, "r");
     const head = Buffer.alloc(128);
     const n = readSync(fd, head, 0, head.length, 0);
     const first = head.subarray(0, n).toString("utf8").split("\n")[0] ?? "";
@@ -3883,7 +4166,7 @@ function isNodeScript(file) {
   } catch {
     return false;
   } finally {
-    if (fd !== void 0) closeSync3(fd);
+    if (fd !== void 0) closeSync4(fd);
   }
 }
 var MESSAGE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -4032,6 +4315,14 @@ var ARGUMENT = /* @__PURE__ */ new Set([
 ]);
 var SEND = /* @__PURE__ */ new Set(["send-failed"]);
 var ENVIRONMENT = /* @__PURE__ */ new Set(["config-missing", "config-unsafe", "config-invalid", "journal-failed", "maybe-sent"]);
+var RESERVED_NOTICE = new RegExp(OLD_READER_ATTRIBUTE, "i");
+var NOTICE_SIZE_HEAD = "the old-reader notice (88 bytes in UTF-8) is added to pages with answers: ";
+var NOTICE_HEAD = "the old-reader notice (one <p> element, 88 bytes in UTF-8) is added to pages with answers: ";
+function inAgentFile(issue2, at2) {
+  if (issue2.line !== at2.line || issue2.column === void 0 || issue2.column < at2.column) return issue2;
+  const column = issue2.column >= at2.column + OLD_READER_NOTICE.length ? issue2.column - OLD_READER_NOTICE.length : at2.column;
+  return { ...issue2, column };
+}
 function exitCodeFor(errors) {
   if (errors.length === 0) return 0;
   const has = (set2) => errors.some((e) => set2.has(e.code));
@@ -4074,6 +4365,8 @@ function fileIndexOf(code, text2) {
       return at2(/(?:^|\n) {0,3}(?:```|~~~)/, 3);
     case "pack-ref-invalid":
       return at2(/(?:^|\n)@pack\b/, "@pack".length);
+    case "notice-reserved":
+      return text2.search(RESERVED_NOTICE);
     default:
       return -1;
   }
@@ -4093,18 +4386,45 @@ function refused2(base, errors) {
 function compose(base, text2, argErrors, options) {
   const { context, pack } = kitDesign();
   base.pack = pack;
-  const verdict = validateLibreFile(text2, context);
-  const page = parsePage(text2).page;
-  if (page) {
-    base.id = page.header.id;
-    base.version = page.header.version;
+  const agentPage = parsePage(text2).page;
+  if (agentPage) {
+    base.id = agentPage.header.id;
+    base.version = agentPage.header.version;
   }
+  if (RESERVED_NOTICE.test(text2)) {
+    return { refused: refused2(base, [...argErrors, locatedInFile(err2(
+      "notice-reserved",
+      `${OLD_READER_ATTRIBUTE} is added by the publishing script: remove it from your file`
+    ), text2)]) };
+  }
+  const verdict = validateLibreFile(text2, context);
   const issues = verdict.ok ? [] : verdict.issues.map((i) => ({ code: i.code, message: i.message, line: i.line, column: i.column }));
   if (argErrors.length > 0 || !verdict.ok) return { refused: refused2(base, [...argErrors, ...issues]) };
-  if (!page) return { refused: refused2(base, [err2("page-invalid", "the page could not be read")]) };
-  const own = page.header.pack;
+  if (!agentPage) return { refused: refused2(base, [err2("page-invalid", "the page could not be read")]) };
+  const own = agentPage.header.pack;
   if (own !== void 0 && (own.name !== pack.name || own.fingerprint !== pack.fingerprint)) {
     return { refused: refused2(base, [locatedInFile(err2("pack-ref-invalid", "remove the @pack line: the script writes it"), text2)]) };
+  }
+  const answers = answerValues(verdict.document.body).length > 0;
+  if (answers && options.for !== void 0 && agentPage.header.for !== options.for) {
+    return { refused: refused2(base, [err2("answers-need-pour-in-file", "a page with answers must carry its @pour line in the file itself, with the same key as --pour: add it to the file")]) };
+  }
+  let page = agentPage;
+  if (answers) {
+    const full = withOldReaderNotice(text2);
+    const second = validateLibreFile(full, context);
+    const read2 = parsePage(full).page;
+    if (!second.ok) {
+      const at2 = oldReaderNoticeAt(text2);
+      return { refused: refused2(base, second.issues.map((i) => inAgentFile({
+        code: i.code,
+        message: `${SIZE.has(i.code) ? NOTICE_SIZE_HEAD : NOTICE_HEAD}${i.message}`,
+        line: i.line,
+        column: i.column
+      }, at2))) };
+    }
+    if (!read2) return { refused: refused2(base, [err2("page-invalid", "the page could not be read")]) };
+    page = read2;
   }
   if (options.for !== void 0) {
     if (page.header.for !== void 0 && page.header.for !== options.for) {
@@ -4125,6 +4445,10 @@ function compose(base, text2, argErrors, options) {
     const message = e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message;
     return { refused: refused2(base, [locatedInFile(err2(e.code, message), text2)]) };
   }
+}
+function publishedText(text2, options) {
+  const base = { kind: "reponse", id: "", dryRun: true };
+  return compose(base, text2, [], { intro: options.intro, signer: options.signer });
 }
 function libreVerdict(text2) {
   const base = { kind: "libre", id: "", dryRun: true };
@@ -4235,7 +4559,15 @@ var MESSAGES = {
     "theme.newer": "Vos th\xE8mes ajout\xE9s sont dans un format que cette version ne lit pas : th\xE8me non ajout\xE9. La galerie permet de les effacer.",
     "theme.unavailable": "M\xE9moire indisponible sur ce poste : th\xE8me non ajout\xE9",
     "panel.groupDelivered": "Livr\xE9s",
-    "panel.groupAdded": "Ajout\xE9s par vous"
+    "panel.groupAdded": "Ajout\xE9s par vous",
+    // Spécification Prisme Libre 2, §5.2 et question 1 : la bande des Réponses et la ligne d'état du Panneau.
+    "answer.band": "R\xE9pondre \xAB {value} \xBB \xE0 {key}",
+    "answer.sending": "Envoi de la r\xE9ponse \xAB {value} \xBB\u2026",
+    "answer.sent": "R\xE9ponse envoy\xE9e : \xAB {value} \xBB (version {version})",
+    "answer.failed": "R\xE9ponse \xAB {value} \xBB non envoy\xE9e : r\xE9essayez",
+    "answer.signIn": "Connectez-vous \xE0 Buzz pour r\xE9pondre",
+    "answer.expected": "R\xE9ponse attendue de {key}",
+    "answer.pageChanged": "La page a chang\xE9 : relisez-la"
   },
   en: {
     "card.kind": "Free page",
@@ -4318,7 +4650,14 @@ var MESSAGES = {
     "theme.newer": "Your added themes are in a format this version does not read: theme not added. The gallery can clear them.",
     "theme.unavailable": "Memory unavailable on this computer: theme not added",
     "panel.groupDelivered": "Shipped",
-    "panel.groupAdded": "Added by you"
+    "panel.groupAdded": "Added by you",
+    "answer.band": "Answer \u201C{value}\u201D to {key}",
+    "answer.sending": "Sending the answer \u201C{value}\u201D\u2026",
+    "answer.sent": "Answer sent: \u201C{value}\u201D (version {version})",
+    "answer.failed": "Answer \u201C{value}\u201D not sent: try again",
+    "answer.signIn": "Sign in to Buzz to answer",
+    "answer.expected": "Answer expected from {key}",
+    "answer.pageChanged": "The page has changed: read it again"
   }
 };
 
@@ -4923,7 +5262,8 @@ var COMMANDS = {
     flags: ["a-blanc"],
     required: ["fichier", "nom", "libelle", "salon"]
   },
-  "valider-theme": { options: ["fichier", "nom", "libelle"], flags: [], required: ["fichier", "nom", "libelle"] }
+  "valider-theme": { options: ["fichier", "nom", "libelle"], flags: [], required: ["fichier", "nom", "libelle"] },
+  reponse: { options: ["message", "auteur", "salon", "page", "intro"], flags: [], required: ["message", "auteur", "salon", "page"] }
 };
 var MAX_FILE_BYTES = 4 * 95e3;
 function argumentError(message) {
@@ -4961,7 +5301,7 @@ function readInput(file, cwd) {
   }
   if (statSync(real).size > MAX_FILE_BYTES) throw new KitError(4, "file-too-large", `the file is larger than ${MAX_FILE_BYTES} bytes`);
   try {
-    return readFileSync2(real, "utf8");
+    return readFileSync3(real, "utf8");
   } catch {
     throw new KitError(2, "file-unreadable", "the file cannot be read");
   }
@@ -4984,8 +5324,51 @@ function depsFor(home, dryRun, room) {
   const sender = config.sender === "buzz" ? createBuzzSender(config) : createEasycoreSender(config);
   return { sender, journal, now: () => /* @__PURE__ */ new Date(), owner: config.owner };
 }
+function answer(values, env) {
+  const str = (name) => String(values[name] ?? "");
+  if (!PUBKEY_PATTERN.test(str("auteur"))) throw argumentError("--auteur must be a public key of 64 lowercase hexadecimal characters");
+  const room = roomError(str("salon"));
+  if (room) throw argumentError(room.message);
+  const intro = values.intro;
+  const badIntro = intro === void 0 ? null : introError(intro);
+  if (badIntro) throw new KitError(2, badIntro.code, badIntro.message);
+  const text2 = readInput(str("message"), env.cwd);
+  const pageText = readInput(str("page"), env.cwd);
+  const verdict = validateLibreFile(pageText, kitDesign().context);
+  if (!verdict.ok) {
+    return {
+      ok: false,
+      kind: "reponse",
+      id: "",
+      sha256: "",
+      chars: 0,
+      dryRun: true,
+      errors: verdict.issues.map((i) => ({ code: i.code, message: i.message, line: i.line, column: i.column }))
+    };
+  }
+  const config = loadLibreConfig(env.home);
+  const published = publishedText(pageText, { intro, signer: config.owner });
+  if ("refused" in published) return published.refused;
+  let journal;
+  try {
+    journal = readJournal(config.dir);
+  } catch (e) {
+    if (!(e instanceof JournalReadError)) throw e;
+    throw new KitError(6, "journal-failed", `cannot read the journal: ${e.message}`);
+  }
+  return judgeAnswer({
+    text: text2,
+    author: str("auteur"),
+    room: str("salon"),
+    pageText,
+    journal,
+    binding: bindingFor(config.sender),
+    publishedSha256: sha256(published.message)
+  });
+}
 async function run(command, values, env) {
   const str = (name) => String(values[name] ?? "");
+  if (command === "reponse") return answer(values, env);
   const dryRun = values["a-blanc"] === true;
   const optional = { intro: values.intro, for: values.pour };
   if (command === "themes") return publishThemes({ room: str("salon"), ...optional, dryRun }, depsFor(env.home, dryRun, str("salon")));
@@ -5006,14 +5389,14 @@ async function run(command, values, env) {
 async function main(argv, env) {
   const name = argv[0] ?? "";
   const command = Object.hasOwn(COMMANDS, name) ? name : void 0;
-  const dryRunAsked = command === "valider" || command === "valider-theme" || argv.includes("--a-blanc");
+  const dryRunAsked = command === "valider" || command === "valider-theme" || command === "reponse" || argv.includes("--a-blanc");
   let result;
   try {
-    if (!command) throw argumentError(`unknown command \xAB ${name} \xBB: valider, page, themes, theme or valider-theme`);
+    if (!command) throw argumentError(`unknown command \xAB ${name} \xBB: valider, page, themes, theme, valider-theme or reponse`);
     result = await run(command, readOptions(command, argv.slice(1)), env);
   } catch (e) {
     const error = e instanceof KitError ? { code: e.code, message: e.message } : { code: "internal-error", message: e instanceof Error ? e.message : String(e) };
-    const kind = command === "themes" ? "themes" : command === "theme" || command === "valider-theme" ? "theme" : "libre";
+    const kind = command === "themes" ? "themes" : command === "theme" || command === "valider-theme" ? "theme" : command === "reponse" ? "reponse" : "libre";
     env.stdout(JSON.stringify({
       ok: false,
       kind,
