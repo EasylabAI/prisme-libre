@@ -60,8 +60,9 @@ valeurs. Demandez-le à l'agent : « Fais-moi une page vivante du suivi des comm
   ajoute « · 1 ignorée », un clic sur la ligne dit quelle valeur n'a pas été prise, et pourquoi. Ce qui vient de changer
   s'entoure d'un contour, une fois, un instant. Avant les premières Données, la page montre les valeurs écrites par
   l'agent.
-- **Dans la conversation**, chaque message de Données s'affiche comme une phrase de l'agent suivie d'un bloc de code :
-  c'est normal, le plugin ne change pas l'affichage des messages. La Carte de la page, elle, ne change pas.
+- **Dans la conversation**, chaque message de Données s'affiche comme une phrase de l'agent suivie d'une ligne discrète
+  (depuis la 0.7.1) : « Données », la page, le nombre de valeurs et l'heure, jamais les valeurs. Un poste resté en 0.7.0
+  voit encore le bloc de code brut. La Carte de la page, elle, ne change pas.
 - **Actualiser.** Un bouton « Actualiser » demande à l'agent des Données à jour, pas une nouvelle page. Si de nouvelles
   Données arrivent au moment d'un clic, rien ne part et le Panneau dit « La page a changé : relisez-la ».
 - Seules comptent les Données envoyées par l'agent qui a publié la page. Une nouvelle version de la page repart des

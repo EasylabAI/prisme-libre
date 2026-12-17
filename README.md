@@ -224,8 +224,8 @@ guide `vivante/PAGE-VIVANTE.md`) has the full rules, limits and refusals.
   says "Data of December 16 at 09:30 AM · 3 values changed", plus "· 1 not applied" with the key and the reason one
   click away. What the latest message changed gets an outline that fades once (not with reduced motion), and the page
   can style it through `[data-prisme-modifie]`. The card in the thread does not change. In the conversation, a data
-  message shows as the agent's sentence above a raw code block, for every reader: the plugin does not change how Buzz
-  shows messages.
+  message shows as the agent's sentence above one quiet line (since 0.7.1): "Page data", the page, the number of values
+  and the time, never a value. A desktop still on 0.7.0 shows the raw code block.
 - **`actualiser`** on a live page asks the agent for fresh data, not a new version. An answer carries the id of the
   data the reader saw; if newer data arrive as the reader clicks, nothing is sent and the panel says "The page has
   changed: read it again". With the `buzz` sender, `reponse` judges an answer given on older data `perimee`; with

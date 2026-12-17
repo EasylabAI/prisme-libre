@@ -3948,6 +3948,10 @@ var MESSAGES = {
     "answer.expected": "R\xE9ponse attendue de {key}",
     "answer.pageChanged": "La page a chang\xE9 : relisez-la",
     "data.line": "Donn\xE9es du {date}",
+    "dataLine.kind": "Donn\xE9es",
+    "dataLine.count": "{n} valeurs",
+    "dataLine.countOne": "1 valeur",
+    "dataLine.unreadable": "illisibles",
     "data.changed": "{n} valeurs chang\xE9es",
     "data.changedOne": "1 valeur chang\xE9e",
     "data.ignored": "{n} ignor\xE9es",
@@ -4057,6 +4061,10 @@ var MESSAGES = {
     "answer.expected": "Answer expected from {key}",
     "answer.pageChanged": "The page has changed: read it again",
     "data.line": "Data of {date}",
+    "dataLine.kind": "Page data",
+    "dataLine.count": "{n} values",
+    "dataLine.countOne": "1 value",
+    "dataLine.unreadable": "not readable",
     "data.changed": "{n} values changed",
     "data.changedOne": "1 value changed",
     "data.ignored": "{n} not applied",
@@ -4854,6 +4862,51 @@ function createLibreCard(locale, context, linkHint = () => !0) {
   };
 }
 
+function shortKey(key5) {
+  return key5.length <= 12 ? key5 : `${key5.slice(0, 8)}\u2026${key5.slice(-4)}`;
+}
+function formatDate(seconds, locale, now) {
+  if (!Number.isFinite(seconds) || seconds > now + LIMITS.clockSkewSeconds) return;
+  let date = new Date(seconds * 1e3);
+  if (!Number.isNaN(date.getTime()))
+    try {
+      return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(date);
+    } catch {
+      return;
+    }
+}
+function formatDataDate(at2, createdAt, locale) {
+  let seconds = Math.min(at2, createdAt + LIMITS.clockSkewSeconds), date = new Date(seconds * 1e3);
+  if (!(!Number.isFinite(seconds) || Number.isNaN(date.getTime())))
+    try {
+      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(date);
+    } catch {
+      return;
+    }
+}
+
+function dataLineState(code) {
+  let block = readLibreData(`\`\`\`${LIBRE_DATA_LANG}
+${code.replace(/\s+$/, "")}
+\`\`\``);
+  return block === null ? null : { id: block.id, count: Object.keys(block.data).length, at: block.at };
+}
+function createLibreDataLine(locale) {
+  return function({ code }) {
+    let lang = locale(), state = useMemo(() => dataLineState(code), [code]), row3 = { display: "flex", gap: 8, alignItems: "baseline", minWidth: 0, ...subtleStyle, fontSize: 12 }, kind = createElement("span", { style: kindStyle }, t(lang, "dataLine.kind"));
+    if (state === null) return createElement("div", { role: "status", style: row3 }, kind, createElement("span", null, t(lang, "dataLine.unreadable")));
+    let date = formatDataDate(state.at, Math.floor(Date.now() / 1e3), lang), count = state.count === 1 ? t(lang, "dataLine.countOne") : t(lang, "dataLine.count", { n: state.count });
+    return createElement(
+      "div",
+      { style: row3 },
+      kind,
+      createElement("strong", { style: messageTextStyle }, state.id),
+      createElement("span", null, count),
+      date === void 0 ? null : createElement("span", null, date)
+    );
+  };
+}
+
 var ANSWER_SHEET = 'body[data-prisme-repondu] a[href^="#reponse-"]:not([data-prisme-choisi]):not([href="#reponse-actualiser"]){opacity:.45!important}a[data-prisme-choisi]{outline:2px solid currentColor!important;outline-offset:2px!important}', ANSWERED_ATTRIBUTE = "data-prisme-repondu", CHOSEN_ATTRIBUTE = "data-prisme-choisi";
 function withAttribute(el, name, value) {
   let attrs = new Map(el.attrs);
@@ -5456,29 +5509,6 @@ function ClosedFrame(props) {
       })
     )
   );
-}
-
-function shortKey(key5) {
-  return key5.length <= 12 ? key5 : `${key5.slice(0, 8)}\u2026${key5.slice(-4)}`;
-}
-function formatDate(seconds, locale, now) {
-  if (!Number.isFinite(seconds) || seconds > now + LIMITS.clockSkewSeconds) return;
-  let date = new Date(seconds * 1e3);
-  if (!Number.isNaN(date.getTime()))
-    try {
-      return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(date);
-    } catch {
-      return;
-    }
-}
-function formatDataDate(at2, createdAt, locale) {
-  let seconds = Math.min(at2, createdAt + LIMITS.clockSkewSeconds), date = new Date(seconds * 1e3);
-  if (!(!Number.isFinite(seconds) || Number.isNaN(date.getTime())))
-    try {
-      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(date);
-    } catch {
-      return;
-    }
 }
 
 var VIGNETTE_WIDTH = 320, preview;
@@ -6432,12 +6462,20 @@ function currentLocale() {
   return typeof navigator < "u" && /^fr\b/i.test(navigator.language) ? "fr" : "en";
 }
 function createCodeBlocks(context, linkHint = () => !0) {
-  return [{
-    id: LANG_LIBRE,
-    title: PRODUCT,
-    matches: (language) => language === LANG_LIBRE,
-    component: createLibreCard(currentLocale, context, linkHint)
-  }];
+  return [
+    {
+      id: LANG_LIBRE,
+      title: PRODUCT,
+      matches: (language) => language === LANG_LIBRE,
+      component: createLibreCard(currentLocale, context, linkHint)
+    },
+    {
+      id: LIBRE_DATA_LANG,
+      title: PRODUCT,
+      matches: (language) => language === LIBRE_DATA_LANG,
+      component: createLibreDataLine(currentLocale)
+    }
+  ];
 }
 function createThemeCodeBlocks(design, base) {
   return [
