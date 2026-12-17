@@ -49,6 +49,29 @@ Une Page libre peut porter des boutons **Réponse** : « Approuver », « Refuse
 - Un poste resté en 0.5.x affiche la page avec une ligne « mettez à jour Prisme Libre », sans bouton : faites
   **Update** sur Prisme Libre dans Buzz, sur chaque poste.
 
+## Pages vivantes (depuis la 0.7.0)
+
+Une **page vivante** se met à jour sans être republiée : chiffres, jauges, couleurs d'état, et listes dont le nombre de
+lignes change. L'agent publie la page une fois, puis envoie de petits messages de **Données** qui en changent les
+valeurs. Demandez-le à l'agent : « Fais-moi une page vivante du suivi des commandes, et mets-la à jour chaque matin. »
+
+- **Ce que vous voyez.** Le Panneau montre la page avec les dernières Données reçues, et se met à jour pendant que vous
+  la lisez. Au-dessus de la page, une ligne dit « Données du 16 décembre à 09:30 · 3 valeurs changées ». Si elle
+  ajoute « · 1 ignorée », un clic sur la ligne dit quelle valeur n'a pas été prise, et pourquoi. Ce qui vient de changer
+  s'entoure d'un contour, une fois, un instant. Avant les premières Données, la page montre les valeurs écrites par
+  l'agent.
+- **Dans la conversation**, chaque message de Données s'affiche comme une phrase de l'agent suivie d'un bloc de code :
+  c'est normal, le plugin ne change pas l'affichage des messages. La Carte de la page, elle, ne change pas.
+- **Actualiser.** Un bouton « Actualiser » demande à l'agent des Données à jour, pas une nouvelle page. Si de nouvelles
+  Données arrivent au moment d'un clic, rien ne part et le Panneau dit « La page a changé : relisez-la ».
+- Seules comptent les Données envoyées par l'agent qui a publié la page. Une nouvelle version de la page repart des
+  valeurs écrites par l'agent, jusqu'à ses prochaines Données.
+- **Un poste resté en 0.6.x** montre la page avec les valeurs écrites par l'agent, sans jamais les mettre à jour, et
+  sans rien qui l'en avertisse. Faites **Update** sur Prisme Libre dans Buzz, sur chaque poste, et demandez à l'agent
+  « Mets à jour Prisme Libre » : son kit doit être en 0.7.0 pour envoyer des Données.
+- **Sur l'iPhone**, seule l'app iPhone d'Easylab affiche les Pages libres. Il faut sa version mise à jour pour les pages
+  vivantes ; une version plus ancienne montre les valeurs écrites par l'agent, comme un poste resté en 0.6.x.
+
 ## Ce qui est posé sur la machine de l'agent
 
 | Quoi | Où |

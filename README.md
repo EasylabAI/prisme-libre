@@ -192,6 +192,50 @@ the part after `#reponse-` is the value (lowercase letters, digits, dashes), up 
 - **Readers still on 0.5.x** see the page with one line asking them to update Prisme Libre, and no button: update the
   plugin on every desktop (section 6).
 
+### Live pages (since 0.7.0)
+
+A live page changes some of its values without being published again. The agent publishes the page once, then sends
+small **data** messages that give each marked place of the page its new value. The places are plain attributes:
+
+- `<span data-valeur="done-text">40 %</span>`: a text or a number, written as text in place of the element's text.
+- `<i data-mesure="done" style="--mesure: 40"></i>`: a number, set as `--mesure` for the page's CSS (a gauge width).
+- `<strong data-etat-de="health" data-etat="ok">…</strong>`: a state token or a boolean, set as `data-etat` for the
+  page's CSS to colour.
+- `<tbody data-pour="orders">`: repeated rows, one copy of the first row per object of an array; `data-si-vide="orders"`
+  on another element shows it when the array is empty.
+
+What the page writes is its starting value, shown until data arrive. The skill (`libre-kit/dist/skill/prisme-libre/`,
+guide `vivante/PAGE-VIVANTE.md`) has the full rules, limits and refusals.
+
+- **For the agent.** The data file holds only the object `{ "key": value, … }`, every key at each message: only the
+  latest message counts, and a missing key goes back to its starting value. The script adds the page `@id` and the time
+  of sending:
+
+  ```sh
+  node ~/prisme-libre/libre-kit/dist/prisme-libre-publier.mjs donnees --page orders.libre --fichier data.json \
+    --salon <channel UUID> --intro "Orders at noon." --a-blanc
+  ```
+
+  Same exit codes as `page`. `--page` is the file the agent published in this channel, at its latest `@v`: otherwise
+  `data-page-unpublished` (exit code 3, dry run included), as for a page never published there or only `maybe-sent`.
+  A modified page is published first with `page`, then gets its data. Each wrong key is named, for example
+  `data-key-unknown` or `data-wrong-type` (exit code 3), and nothing is sent.
+- **For the reader.** The panel shows the page with the latest data and redraws it while open. A line above the page
+  says "Data of December 16 at 09:30 AM · 3 values changed", plus "· 1 not applied" with the key and the reason one
+  click away. What the latest message changed gets an outline that fades once (not with reduced motion), and the page
+  can style it through `[data-prisme-modifie]`. The card in the thread does not change. In the conversation, a data
+  message shows as the agent's sentence above a raw code block, for every reader: the plugin does not change how Buzz
+  shows messages.
+- **`actualiser`** on a live page asks the agent for fresh data, not a new version. An answer carries the id of the
+  data the reader saw; if newer data arrive as the reader clicks, nothing is sent and the panel says "The page has
+  changed: read it again". With the `buzz` sender, `reponse` judges an answer given on older data `perimee`; with
+  easycore, data are not judged and `confirmationRequise` stays.
+- **Readers still on 0.6.x** see the page with its starting values, never updated, and no line warns them. Their
+  answers name no data: with the `buzz` sender, once the agent has sent data for that publication, `reponse` judges
+  them `perimee`. Update the plugin on every desktop, and the agent's kit, since `donnees` is new in 0.7.0 (section 6).
+- **On iPhone**, in Easylab's own app only (section "Is it for you?"): live pages need its version updated for them;
+  an older version shows the starting values, like a desktop still on 0.6.x.
+
 ## 4. What the closed frame protects, and what it does not
 
 What the plugin does:
@@ -208,6 +252,9 @@ What the plugin does:
 - The panel shows the key of the account that posted the page (shortened) and when.
 - An answer button works like a link: the plugin's own zone over it, a band that shows the value before the click
   counts, and no zone on a hidden, transparent, covered or oversized button. The page itself can post nothing.
+- Data are applied only when signed by the key that signed the page, and sent no earlier than the publication shown.
+  A value is written as text or as a number, never as markup: the page is rebuilt from its checked tree, in the same
+  closed frame.
 
 What it does not do:
 

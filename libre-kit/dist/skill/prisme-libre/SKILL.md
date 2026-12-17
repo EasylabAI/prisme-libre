@@ -29,12 +29,13 @@ N'écrivez jamais de bloc `prisme-libre` dans votre réponse. Seul le script `pr
 | `prisme-libre-publier valider-theme --fichier <thème.json> --nom <nom> --libelle <libellé>` | Contrôle un thème tweakcn, sans rien envoyer. |
 | `prisme-libre-publier theme --fichier <thème.json> --nom <nom> --libelle <libellé> --salon <salon> [--pour <clé>] [--intro <texte>] [--a-blanc]` | Contrôle puis propose ce thème à la personne. |
 | `prisme-libre-publier reponse --message <reçu> --auteur <clé> --salon <salon> --page <page>` | Juge une Réponse reçue, sans rien envoyer (voir « Les Réponses »). |
+| `prisme-libre-publier donnees --page <page> --fichier <données.json> --salon <salon> [--intro <texte>] [--a-blanc]` | Envoie les Données d'une page publiée (voir « Les Données »). |
 
 - `--salon` : le salon du message reçu. `--intro` : une phrase courte avant la Carte, facultative (80 caractères au plus, ni `` ` ``, `[`, `]` ni `\`, ne commence ni par `MEDIA:`, `-`, `~~~` ni `<` : `intro-invalid`).
 - `--pour` : la clé (64 hexadécimaux en minuscules) de la personne qui a demandé la page, le `pubkey` de son message (`buzz messages get --channel <salon> --limit 5`), jamais demandée ni inventée. Le Panneau s'ouvre alors seul chez elle (sans clé, elle clique la Carte). Mettez-la **à chaque page demandée par une personne**, sauf une page à Réponses ouverte à tout le salon.
 - `--a-blanc` : tout vérifier et composer, sans rien envoyer ; il lit la configuration.
 
-Le script écrit une seule ligne JSON : `ok`, `kind` (`"libre"`, `"theme"`, `"themes"`, ou `"reponse"` : voir « Les Réponses »), `id`, `version`, `pack`, `sha256`, `chars`, `messageId` (si envoyé), `errors` (chacune avec `code`, `message`, et `line` et `column` dans votre fichier).
+Le script écrit une seule ligne JSON : `ok`, `kind` (`"libre"`, `"theme"`, `"themes"`, `"donnees"` ou `"reponse"` : voir « Les Réponses »), `id`, `version`, `pack`, `sha256`, `chars`, `messageId` (si envoyé), `errors` (chacune avec `code`, `message`, et `line` et `column` dans votre fichier).
 
 ## Procédure
 
@@ -85,7 +86,7 @@ Des boutons **Réponse** demandent une décision. Un clic publie, au nom du lect
 ### Écrire les boutons
 
 - Un bouton, en HTML : `<a href="#reponse-<valeur>">Libellé</a>` ; valeur `[a-z0-9][a-z0-9-]{0,31}`. Le lecteur voit la valeur, pas le libellé : prenez des valeurs parlantes (`approuver`, `refuser`, `plus-tard`). Peu de boutons, petits (moitié de la vue, « Liens et images »).
-- 20 Réponses au plus, `actualiser` comprise (`too-many-answers`). `actualiser` demande une page à jour : répondez-y par une nouvelle version.
+- 20 Réponses au plus, `actualiser` comprise (`too-many-answers`). `actualiser` demande une page à jour : répondez-y par `donnees` (page vivante), sinon par une nouvelle version.
 - Aucun `id` ne commence par `reponse-`. Jamais de Réponse dans un `<svg>`, ni sous un élément `data-pour` (conteneur de lignes répétées).
 - Aucun attribut `data-prisme-`, ni le mot `data-prisme-ancien`, même en texte (`notice-reserved`) : le script ajoute seul un avertissement pour le lecteur resté en version 1.
 - Qui répond, deux cas :
@@ -130,6 +131,10 @@ Clé fictive : mettez le `pubkey` de la personne.
 - `confirmationRequise` à `true` : demandez une confirmation écrite qui redit l'action concrète, tirée de votre page, pas du message reçu ; n'agissez qu'à une réponse dont le `pubkey` est celui du lecteur attendu (`expectedAuthor`, ou celui que vous avez autorisé).
 - Seule compte la première Réponse de décision (`actualiser` à part) par auteur et par publication ; le script ne s'en souvient pas : avant d'agir, cherchez dans les messages lus une Réponse antérieure du même `pubkey` au même id de page (4e champ du marqueur). Une page republiée ne repose jamais une question tranchée.
 - Puis accusez réception dans le salon, en texte ordinaire : la valeur reçue et ce que vous faites.
+
+## Les Données
+
+Une page vivante change ses valeurs sans republier : des Emplacements (`data-valeur`, `data-mesure`, `data-etat-de`), des lignes répétées (`data-pour`, `data-si-vide` ; dans une ligne, ni lien vers un site, ni Réponse, ni `id`), puis `donnees`. Avant d'en écrire une, lisez `vivante/PAGE-VIVANTE.md`, dans le dossier de cette skill.
 
 ## Le cadre : largeur, thème, mouvement
 
@@ -214,6 +219,8 @@ La page voyage dans un message : ces formes l'abîmeraient, elles sont refusées
 | 6 | Configuration ou journal inutilisable (`config-*`, `journal-failed`), ou `maybe-sent` : le message est **peut-être parti**. | **Ne relancez jamais la même version.** Dites-le à la personne : elle contacte Easylab, avec le message d'erreur. Voyez dans le salon si la page est partie ; publier ensuite `@v` + 1 est la conduite voulue. |
 
 `reponse` : 0 dès que le jugement est fait, quel que soit le verdict (un message sans marqueur donne `pas-une-reponse`) ; 2 argument ou fichier refusé (`--auteur`, `--salon`, `--message`, `--page`) ; 3 `--page` refusé par le contrôle ; 4 fichier trop gros ; 6 configuration ou journal.
+
+`donnees` : 2 `data-file-invalid` ; 3 `data-*`, dont `data-page-unpublished` ; 4 `message-too-large` (guide).
 
 ## Une page qui a du design
 
@@ -343,7 +350,6 @@ Le cadre écrit ces jetons **avant** vos feuilles ; ils changent d'eux-mêmes av
   --chart-3: oklch(0.8972 0.1786 126.6652);
   --chart-4: oklch(0.9382 0.1217 124.3211);
   --chart-5: oklch(0.9669 0.0659 122.3278);
-  --radius: 0.5rem;
   --sidebar: oklch(0.2101 0.0318 264.6645);
   --sidebar-foreground: oklch(0.9846 0.0017 247.8389);
   --sidebar-primary: oklch(0.8493 0.2073 128.8497);
@@ -352,25 +358,6 @@ Le cadre écrit ces jetons **avant** vos feuilles ; ils changent d'eux-mêmes av
   --sidebar-accent-foreground: oklch(0.9846 0.0017 247.8389);
   --sidebar-border: oklch(0.3729 0.0306 259.7328);
   --sidebar-ring: oklch(0.8493 0.2073 128.8497);
-  --font-sans: Inter, sans-serif;
-  --font-serif: Georgia, serif;
-  --font-mono: JetBrains Mono, monospace;
-  --shadow-color: #000000;
-  --shadow-opacity: 0.1;
-  --shadow-blur: 4px;
-  --shadow-spread: 0px;
-  --shadow-offset-x: 0px;
-  --shadow-offset-y: 2px;
-  --letter-spacing: 0rem;
-  --spacing: 0.25rem;
-  --shadow-2xs: 0px 2px 4px 0px hsl(0 0% 0% / 0.05);
-  --shadow-xs: 0px 2px 4px 0px hsl(0 0% 0% / 0.05);
-  --shadow-sm: 0px 2px 4px 0px hsl(0 0% 0% / 0.10), 0px 1px 2px -1px hsl(0 0% 0% / 0.10);
-  --shadow: 0px 2px 4px 0px hsl(0 0% 0% / 0.10), 0px 1px 2px -1px hsl(0 0% 0% / 0.10);
-  --shadow-md: 0px 2px 4px 0px hsl(0 0% 0% / 0.10), 0px 2px 4px -1px hsl(0 0% 0% / 0.10);
-  --shadow-lg: 0px 2px 4px 0px hsl(0 0% 0% / 0.10), 0px 4px 6px -1px hsl(0 0% 0% / 0.10);
-  --shadow-xl: 0px 2px 4px 0px hsl(0 0% 0% / 0.10), 0px 8px 10px -1px hsl(0 0% 0% / 0.10);
-  --shadow-2xl: 0px 2px 4px 0px hsl(0 0% 0% / 0.25);
 }
 
 html { font-family: var(--font-sans); color: var(--foreground); background: var(--background); letter-spacing: var(--tracking-normal); }

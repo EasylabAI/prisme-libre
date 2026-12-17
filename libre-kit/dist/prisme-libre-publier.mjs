@@ -1924,19 +1924,19 @@ function linkVerdict(href, rule, sitesShown = SHOWN_MAX) {
   if (mode !== "all" && sites === null) {
     return { ok: false, code: "links-disabled", message: mode === "none" ? "links are closed by the rules of this pack: write the text without <a>" : "the link rule of this pack is malformed, so no link is allowed: write the text without <a>" };
   }
-  const refused3 = (message) => ({ ok: false, code: "link-url-not-allowed", message });
-  if (href.length === 0) return refused3("the link is empty: write an http:// or https:// address");
-  if (href.length > LINK_MAX) return refused3("a link has 2 000 characters at most");
+  const refused4 = (message) => ({ ok: false, code: "link-url-not-allowed", message });
+  if (href.length === 0) return refused4("the link is empty: write an http:// or https:// address");
+  if (href.length > LINK_MAX) return refused4("a link has 2 000 characters at most");
   const start = schemeEnd(href, false);
   if (start < 0) {
     const head = href.slice(0, 8).replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
-    return refused3(head.startsWith("http://") || head === "https://" ? "write the scheme in lowercase: http:// or https://" : MSG_SCHEME);
+    return refused4(head.startsWith("http://") || head === "https://" ? "write the scheme in lowercase: http:// or https://" : MSG_SCHEME);
   }
   const read2 = readAuthority(href, start);
-  if (!read2.ok) return refused3(read2.message);
+  if (!read2.ok) return refused4(read2.message);
   const { host, hasPort, end } = read2.authority;
   const tail = readPathTail(href, end);
-  if (!tail.ok) return refused3(tail.message);
+  if (!tail.ok) return refused4(tail.message);
   if (sites !== null && (hasPort || !sites.includes(host))) {
     return { ok: false, code: "link-site-not-allowed", message: `this site is not in the list of the rules: link only to ${shownSites(sites, sitesShown)}, without a port or a subdomain` };
   }
@@ -2101,10 +2101,10 @@ function portOf(href, at2) {
 }
 var MSG_IMAGE = "an image is data:image/png|jpeg|gif|webp;base64,\u2026 (strict base64, no blank) or pack:<name> of the design system; nothing else";
 function imageSrcVerdict(src, images) {
-  const refused3 = { ok: false, code: "image-src-not-allowed", message: MSG_IMAGE };
+  const refused4 = { ok: false, code: "image-src-not-allowed", message: MSG_IMAGE };
   if (src.startsWith(PACK2)) {
     const name = src.slice(PACK2.length);
-    if (!isImageName(name)) return refused3;
+    if (!isImageName(name)) return refused4;
     return images.has(name) ? { ok: true } : {
       ok: false,
       code: "pack-image-unknown",
@@ -2112,10 +2112,10 @@ function imageSrcVerdict(src, images) {
     };
   }
   const prefix = "data:image/";
-  if (!src.startsWith(prefix)) return refused3;
+  if (!src.startsWith(prefix)) return refused4;
   const marker = src.indexOf(";base64,", prefix.length);
-  if (marker < 0 || !IMAGE_DATA_TYPES.has(src.slice(prefix.length, marker))) return refused3;
-  return isStrictBase64(src.slice(marker + 8)) ? { ok: true } : refused3;
+  if (marker < 0 || !IMAGE_DATA_TYPES.has(src.slice(prefix.length, marker))) return refused4;
+  return isStrictBase64(src.slice(marker + 8)) ? { ok: true } : refused4;
 }
 
 // ../libre/src/message.ts
@@ -2200,6 +2200,101 @@ ${FENCE2}
     throw new LibreComposeError("message-roundtrip", "the composed message does not read back as the same single page");
   }
   return text2;
+}
+
+// ../libre/src/data-places.ts
+var DATA_KEYS_MAX = 200;
+var DATA_TEXT_MAX = 500;
+var DATA_NUMBER_MAX = 1e9;
+var DATA_STATE_PATTERN = /^[a-z0-9-]{1,32}$/;
+var DATA_ROWS_MAX = 200;
+var DATA_ROW_KEYS_MAX = 32;
+var DATA_PLACE_ATTRIBUTES = {
+  valeur: "data-valeur",
+  mesure: "data-mesure",
+  etat: "data-etat-de"
+};
+var KINDS = ["valeur", "mesure", "etat"];
+var TO_FIXED_MAX = 1e21;
+var POUR = "data-pour";
+function isDataKey(text2) {
+  return text2.length <= LIMITS.idMaxLength && ID_PATTERN.test(text2);
+}
+function placesOf(el) {
+  const out = [];
+  for (const kind of KINDS) {
+    const key = el.attrs.get(DATA_PLACE_ATTRIBUTES[kind]);
+    if (key !== void 0 && isDataKey(key)) out.push([kind, key]);
+  }
+  return out;
+}
+function gather(el, into, deep) {
+  for (const [kind, key] of placesOf(el)) {
+    const set2 = into.get(key);
+    if (set2 === void 0) into.set(key, /* @__PURE__ */ new Set([kind]));
+    else set2.add(kind);
+  }
+  if (deep) {
+    for (const child of el.children) if (child.kind === "element") gather(child, into, true);
+  }
+}
+function dataPlaces(body) {
+  const keys = /* @__PURE__ */ new Map();
+  const rows = /* @__PURE__ */ new Map();
+  const visit = (el) => {
+    gather(el, keys, false);
+    const pour = el.attrs.get(POUR);
+    if (pour === void 0) {
+      for (const child of el.children) if (child.kind === "element") visit(child);
+      return;
+    }
+    if (!isDataKey(pour)) return;
+    let template = rows.get(pour);
+    if (template === void 0) rows.set(pour, template = /* @__PURE__ */ new Map());
+    const first = el.children.find((c) => c.kind === "element");
+    if (first !== void 0) gather(first, template, true);
+  };
+  visit(body);
+  return { keys, rows };
+}
+function formatDataNumber(n) {
+  if (!Number.isFinite(n)) throw new RangeError(`formatDataNumber: ${String(n)} is not finite`);
+  if (Math.abs(n) >= TO_FIXED_MAX) throw new RangeError(`formatDataNumber: ${String(n)} needs an exponent`);
+  let text2 = n.toFixed(4);
+  if (text2.includes(".")) text2 = text2.replace(/0+$/, "").replace(/\.$/, "");
+  return text2 === "-0" ? "0" : text2;
+}
+var numberIssue = (n) => Number.isFinite(n) && Math.abs(n) <= DATA_NUMBER_MAX ? null : "number-out-of-range";
+function kindIssue(kind, value) {
+  if (kind === "etat") {
+    return typeof value === "boolean" || typeof value === "string" && DATA_STATE_PATTERN.test(value) ? null : "wrong-type";
+  }
+  if (typeof value === "number") return numberIssue(value);
+  if (kind === "mesure" || typeof value !== "string") return "wrong-type";
+  if (value.length > DATA_TEXT_MAX) return "text-too-long";
+  return firstForbiddenCodePoint(value) >= 0 ? "char-forbidden" : null;
+}
+function dataValueIssue(kinds, value) {
+  if (kinds.size === 0) return "unknown-key";
+  for (const kind of KINDS) {
+    if (!kinds.has(kind)) continue;
+    const issue2 = kindIssue(kind, value);
+    if (issue2 !== null) return issue2;
+  }
+  return null;
+}
+function dataRowsIssue(value) {
+  if (!Array.isArray(value)) return "wrong-type";
+  if (value.length > DATA_ROWS_MAX) return "too-many-rows";
+  for (const row of value) {
+    if (typeof row !== "object" || row === null || Array.isArray(row)) return "row-not-flat";
+    const values = Object.values(row);
+    if (values.some((v) => typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean")) {
+      return "row-not-flat";
+    }
+    if (values.length > DATA_ROW_KEYS_MAX) return "row-too-many-keys";
+  }
+  return null;
 }
 
 // ../libre/src/context.ts
@@ -2298,7 +2393,25 @@ var MSG_TOO_MANY_ANSWERS = `a page holds ${ANSWERS_MAX} answers at most, actuali
 var MSG_ANSWER_IN_POUR = "an answer cannot be inside a data-pour container: its rows are copied, and each copy would be another button";
 var MSG_RESERVED = "data-prisme- attributes are written by Prisme Libre, never by the page: remove it";
 var MSG_OLD_READER = "data-prisme-ancien is inserted by the publishing script, once, as a direct child of body holding text only: remove it";
-var POUR = "data-pour";
+var POUR2 = "data-pour";
+var DATA_KEY_ATTRIBUTES = new Set(Object.values(DATA_PLACE_ATTRIBUTES));
+var MSG_DATA_KEY = "data-valeur, data-mesure and data-etat-de name a data key: a lowercase letter or digit, then lowercase letters, digits or -, 40 characters at most";
+var MSG_DATA_STATE = "data-etat-de needs a data-etat on the same element, the starting state: lowercase letters, digits or -, 32 characters at most, such as ok";
+var MSG_DATA_NOT_TEXT = "a data-valeur element holds text only, which the data replace: remove the tags inside it";
+var msgDataNoText = (name) => `<${name}> cannot hold the text of a data-valeur: the frame would drop it or the browser would move it; put data-valeur on a <span> or a <td>`;
+var MSG_DATA_KEYS = `a page holds ${DATA_KEYS_MAX} distinct data keys at most, data-valeur, data-mesure and data-etat-de together: remove some`;
+var SI_VIDE = "data-si-vide";
+var MSG_ROWS_KEY = "data-pour and data-si-vide name a data key: a lowercase letter or digit, then lowercase letters, digits or -, 40 characters at most";
+var MSG_ROWS_NESTED = "a data-pour container holds no other data-pour: rows have one level only; move the inner list out of the row";
+var MSG_LINK_IN_ROW = "a link to a site cannot be inside a data-pour container: its rows are copied, and the link zones would no longer match the page; put the link outside the rows";
+var MSG_ID_IN_ROW = "an id cannot be inside a data-pour container: its rows are copied, and each copy would repeat the id; remove it";
+var MSG_EMPTY_IN_ROW = "data-si-vide cannot be inside a data-pour container: it is shown when there are no rows, so it goes outside them";
+var MSG_ROWS_TEXT = "a data-pour container holds elements only, blanks between them: its first element is the row copied for each line of data; put the text in an element";
+var MSG_EMPTY_UNKNOWN = "data-si-vide names the key of a data-pour of this page, and none has this key: fix the key or remove data-si-vide";
+var MSG_KEY_CONFLICT = "this key names a data-pour and a data-valeur, data-mesure or data-etat-de of the page: the data give a key either rows or one value, never both; rename one of them";
+var MSG_EMPTY_AROUND = "data-si-vide cannot be on a data-pour container nor around one: it is hidden as soon as there are rows, and the rows with it; put it next to the container";
+var MSG_ROWS_NO_TEMPLATE = "a data-pour container holds at least one element, the row copied for each line of data: write a starting row";
+var MSG_ROW_KEYS = `the row of a data-pour holds ${DATA_ROW_KEYS_MAX} distinct data keys at most, the rows of containers of the same key together: remove some`;
 var CSS_MESSAGES = {
   "css-url-not-allowed": "url() is allowed only as url(#id), a place in this page: the frame loads nothing",
   "css-escape-forbidden": "a backslash escape is not allowed in CSS: write the character itself",
@@ -2330,6 +2443,7 @@ var hasUpper = (name) => {
 };
 var isEventName = (name) => name.length >= 2 && (name.charCodeAt(0) | 32) === 111 && (name.charCodeAt(1) | 32) === 110;
 var isHtml = (el, ...names) => el !== void 0 && !el.svg && names.includes(el.name);
+var holdsPour = (el) => el.attrs.has(POUR2) || el.children.some((c) => c.kind === "element" && holdsPour(c));
 var Full = class {
 };
 function positionIn(text2, offset) {
@@ -2344,6 +2458,11 @@ function positionIn(text2, offset) {
   }
   return { line, column };
 }
+function packCitationBytes(el, images) {
+  if (el.svg || el.name !== "img") return 0;
+  const src = el.attrs.get("src");
+  return src !== void 0 && src.startsWith(PACK3) ? images.size(src.slice(PACK3.length)) : 0;
+}
 var Checker = class {
   constructor(context) {
     this.context = context;
@@ -2356,6 +2475,16 @@ var Checker = class {
   answers = 0;
   /** Éléments lus jusqu'ici qui portent data-prisme-ancien, bien placés ou non. */
   oldReaderNotices = 0;
+  /** Clés d'Emplacement bien écrites lues jusqu'ici, toutes sortes confondues. */
+  dataKeys = /* @__PURE__ */ new Set();
+  /** Clés bien écrites des conteneurs data-pour lus jusqu'ici. */
+  rowsKeys = /* @__PURE__ */ new Set();
+  /** Clés d'Emplacement bien écrites hors des lignes (celles des gabarits vivent dans l'objet de la ligne). */
+  pageKeys = /* @__PURE__ */ new Set();
+  /** Les conteneurs data-pour hors des lignes, à clé bien écrite, jugés en fin de contrôle ; at : leur attribut. */
+  containers = [];
+  /** Les data-si-vide bien écrits hors des lignes, jugés en fin de contrôle : un data-pour peut les suivre. */
+  emptyPlaces = [];
   add(code, message, at2) {
     this.issues.push({ code, message, line: at2.line, column: at2.column });
     if (this.issues.length >= LIBRE_FLOOR.issuesMax) throw new Full();
@@ -2368,8 +2497,34 @@ var Checker = class {
     this.children(
       tree.body,
       [tree.html, tree.body],
-      { p: false, a: false, heading: false, pour: tree.body.attrs.has(POUR) }
+      { p: false, a: false, heading: false, pour: tree.body.attrs.has(POUR2) }
     );
+    this.containersEnd();
+    for (const { el, key, at: at2 } of this.emptyPlaces) {
+      if (!this.rowsKeys.has(key)) this.add("data-empty-unknown", MSG_EMPTY_UNKNOWN, el.at);
+      if (holdsPour(el)) this.add("content-not-allowed", MSG_EMPTY_AROUND, at2);
+    }
+  }
+  /**
+   * Les conteneurs, dans l'ordre du document, motifs sur leur attribut data-pour : un gabarit (premier enfant élément)
+   * exigé ; clé qui nomme aussi un Emplacement de la page refusée ; DATA_ROW_KEYS_MAX clés distinctes au plus par clé
+   * de conteneur, gabarits de même clé réunis (motif une fois, sur le conteneur qui fait passer la borne).
+   */
+  containersEnd() {
+    const templates = /* @__PURE__ */ new Map();
+    for (const { el, key, at: at2 } of this.containers) {
+      const first = el.children.find((c) => c.kind === "element");
+      if (first === void 0) this.add("content-not-allowed", MSG_ROWS_NO_TEMPLATE, at2);
+      if (this.pageKeys.has(key)) this.add("data-key-conflict", MSG_KEY_CONFLICT, at2);
+      if (first === void 0) continue;
+      let union = templates.get(key);
+      if (union === void 0) templates.set(key, union = /* @__PURE__ */ new Set());
+      const before = union.size;
+      for (const k of dataPlaces(first).keys.keys()) union.add(k);
+      if (before <= DATA_ROW_KEYS_MAX && union.size > DATA_ROW_KEYS_MAX) {
+        this.add("data-row-keys-too-many", MSG_ROW_KEYS, at2);
+      }
+    }
   }
   /** head : une meta charset="utf-8" au plus, un title de texte seul au plus, 16 style sans attribut au plus. */
   head(head) {
@@ -2402,21 +2557,21 @@ var Checker = class {
     }
   }
   meta(meta) {
-    let refused3 = false;
+    let refused4 = false;
     for (const [name, value] of meta.attrs) {
       const at2 = meta.attrAt.get(name) ?? meta.at;
       if (isEventName(name)) {
         this.add("event-handler-forbidden", "a free page runs no script: remove every on\u2026 attribute", at2);
-        refused3 = true;
+        refused4 = true;
       } else if (name !== "charset") {
         this.add("attribute-not-allowed", MSG_META, at2);
-        refused3 = true;
+        refused4 = true;
       } else if (value !== "utf-8") {
         this.add("attribute-invalid", MSG_CHARSET, at2);
-        refused3 = true;
+        refused4 = true;
       }
     }
-    if (!refused3 && !meta.attrs.has("charset")) this.add("attribute-invalid", MSG_CHARSET, meta.at);
+    if (!refused4 && !meta.attrs.has("charset")) this.add("attribute-invalid", MSG_CHARSET, meta.at);
   }
   /** title et style de head : aucun attribut. */
   bareAttributes(el) {
@@ -2437,6 +2592,8 @@ var Checker = class {
         const holds = parent.svg ? void 0 : TABLE_CHILDREN[parent.name];
         if (holds !== void 0 && !isBlank(child.text)) {
           this.add("content-not-allowed", `text is not allowed directly in <${parent.name}>: the browser would move it out of the table; put it in a <td> or a <caption>`, child.at);
+        } else if (parent.attrs.has(POUR2) && !isBlank(child.text)) {
+          this.add("content-not-allowed", MSG_ROWS_TEXT, child.at);
         }
       } else {
         this.element(child, stack, within);
@@ -2459,7 +2616,7 @@ var Checker = class {
       p: within.p || html && el.name === "p",
       a: within.a || el.name === "a",
       heading: within.heading || html && HEADINGS.has(el.name),
-      pour: within.pour || el.attrs.has(POUR)
+      pour: within.pour || el.attrs.has(POUR2)
     });
   }
   /** Le message si le navigateur placerait el autrement que l'arbre, sinon null. */
@@ -2523,6 +2680,12 @@ var Checker = class {
     const cssAt = () => at2;
     if (name === "id") {
       if (value.startsWith(ANSWER_PREFIX)) this.add("attribute-invalid", MSG_ANSWER_ID, at2);
+      if (pour) this.add("content-not-allowed", MSG_ID_IN_ROW, at2);
+    } else if (DATA_KEY_ATTRIBUTES.has(name)) {
+      this.dataPlace(el, name, value, at2);
+      if (!pour && isDataKey(value)) this.pageKeys.add(value);
+    } else if (name === POUR2 || name === SI_VIDE) {
+      this.rows(el, name, value, at2, pour);
     } else if (name === "href" && el.svg && isAnswerHref(value)) {
       this.add("link-url-not-allowed", MSG_ANSWER_SVG, at2);
     } else if (name === "style") {
@@ -2540,19 +2703,20 @@ var Checker = class {
       const link = readLink(value, this.context.links);
       if (!link.ok) this.add(link.code, link.message, at2);
       else if (!el.svg && answerOf(value) !== null) this.answer(at2, pour);
+      else if (link.kind === "external" && pour) this.add("content-not-allowed", MSG_LINK_IN_ROW, at2);
     } else if (name === "src" && !el.svg && el.name === "img") {
       const image = imageSrcVerdict(value, this.context.images);
       if (!image.ok) this.add(image.code, image.message, at2);
-      else if (value.startsWith(PACK3)) this.packImage(value.slice(PACK3.length), at2);
+      else if (value.startsWith(PACK3)) this.packImage(el, at2);
     }
   }
   /**
    * Une citation pack:<nom> acceptée : le Plugin recopie l'image entière à chaque citation. Le motif est posé une fois,
    * sur la citation qui fait dépasser LIBRE_FLOOR.packImagesBytes.
    */
-  packImage(name, at2) {
+  packImage(el, at2) {
     const before = this.packBytes;
-    this.packBytes += this.context.images.size(name);
+    this.packBytes += packCitationBytes(el, this.context.images);
     if (before <= LIBRE_FLOOR.packImagesBytes && this.packBytes > LIBRE_FLOOR.packImagesBytes) {
       this.add("pack-images-too-heavy", `the pack images cited by this page weigh ${this.packBytes} bytes, each citation counted, ${LIBRE_FLOOR.packImagesBytes} at most: cite each image fewer times`, at2);
     }
@@ -2565,6 +2729,48 @@ var Checker = class {
     if (pour) this.add("content-not-allowed", MSG_ANSWER_IN_POUR, at2);
     this.answers++;
     if (this.answers === ANSWERS_MAX + 1) this.add("too-many-answers", MSG_TOO_MANY_ANSWERS, at2);
+  }
+  /**
+   * Un attribut qui nomme une clé d'Emplacement (§6.1) : clé bien écrite, comptée parmi les clés distinctes (motif posé
+   * une fois, sur la (DATA_KEYS_MAX + 1)e) ; data-etat-de exige un data-etat valide sur le même élément ; data-valeur,
+   * un élément de texte seul, que les Données remplacent, et qui peut en porter : ni vide, ni pièce de tableau, ni pre
+   * (le texte écrit y serait refusé par le cadre ou déplacé par le navigateur). Les motifs sont posés sur l'attribut.
+   */
+  dataPlace(el, name, key, at2) {
+    if (!isDataKey(key)) {
+      this.add("data-key-invalid", MSG_DATA_KEY, at2);
+    } else if (!this.dataKeys.has(key)) {
+      this.dataKeys.add(key);
+      if (this.dataKeys.size === DATA_KEYS_MAX + 1) this.add("data-keys-too-many", MSG_DATA_KEYS, at2);
+    }
+    if (name === DATA_PLACE_ATTRIBUTES.etat) {
+      const state = el.attrs.get("data-etat");
+      if (state === void 0 || !DATA_STATE_PATTERN.test(state)) this.add("data-state-missing", MSG_DATA_STATE, at2);
+    } else if (name === DATA_PLACE_ATTRIBUTES.valeur) {
+      if (!el.svg && (HTML_VOID.has(el.name) || TABLE_CHILDREN[el.name] !== void 0 || el.name === "pre")) {
+        this.add("data-value-not-text", msgDataNoText(el.name), at2);
+      } else if (el.children.some((c) => c.kind === "element")) {
+        this.add("data-value-not-text", MSG_DATA_NOT_TEXT, at2);
+      }
+    }
+  }
+  /**
+   * data-pour ou data-si-vide (§7.1, §7.2) : clé bien écrite (grammaire des Emplacements, hors du compte des clés
+   * distinctes) ; un data-pour sous un autre est refusé (un seul niveau), un data-si-vide sous un data-pour aussi (il
+   * vit hors des lignes). Un data-si-vide hors des lignes est jugé en fin de contrôle, motif posé sur l'élément ; les
+   * autres sur l'attribut.
+   */
+  rows(el, name, key, at2, pour) {
+    if (!isDataKey(key)) this.add("data-key-invalid", MSG_ROWS_KEY, at2);
+    if (name === POUR2) {
+      if (pour) this.add("data-rows-nested", MSG_ROWS_NESTED, at2);
+      if (isDataKey(key)) this.rowsKeys.add(key);
+      if (!pour && isDataKey(key)) this.containers.push({ el, key, at: at2 });
+    } else if (pour) {
+      this.add("content-not-allowed", MSG_EMPTY_IN_ROW, at2);
+    } else if (isDataKey(key)) {
+      this.emptyPlaces.push({ el, key, at: at2 });
+    }
   }
   /**
    * Un attribut data-prisme- écrit dans la page : refusé, sauf l'avertissement dans sa seule forme (§5.6), celle que
@@ -2686,6 +2892,463 @@ function validateLibreFile(text2, context) {
     return { ok: false, issues: located.slice(0, LIBRE_FLOOR.issuesMax) };
   }
   return validateBody(page.body, context, page.bodyLine);
+}
+
+// ../libre/src/data-message.ts
+var LIBRE_DATA_LANG = "prisme-libre-donnees";
+var FENCE3 = "```";
+var DATA_OPEN = FENCE3 + LIBRE_DATA_LANG;
+var PRISME_DATA_OPEN = FENCE3 + LANG_DATA;
+var PAGE_OPENS = [FENCE3 + LANG_LIBRE, FENCE3 + LANG_PAGE];
+var INERT_OPEN2 = FENCE3 + INERT_LANG;
+function unicodeEscape(unit) {
+  return `\\u${unit.toString(16).padStart(4, "0")}`;
+}
+function encodeString(text2) {
+  let out = '"';
+  for (let i = 0; i < text2.length; i++) {
+    const unit = text2.charCodeAt(i);
+    if (unit === 34) out += '\\"';
+    else if (unit === 92 || unit === 91 || unit < 32) out += unicodeEscape(unit);
+    else if (unit >= 55296 && unit <= 56319) {
+      const next = text2.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        out += text2.slice(i, i + 2);
+        i++;
+      } else out += unicodeEscape(unit);
+    } else if (unit >= 56320 && unit <= 57343) out += unicodeEscape(unit);
+    else out += text2[i] ?? "";
+  }
+  return `${out}"`;
+}
+function encodeValue(value) {
+  if (typeof value === "string") return encodeString(value);
+  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(value) : "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => encodeValue(item) ?? "null").join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const parts = [];
+    for (const [key, item] of Object.entries(value)) {
+      const encoded = encodeValue(item);
+      if (encoded !== void 0) parts.push(`${encodeString(key)}:${encoded}`);
+    }
+    return `{${parts.join(",")}}`;
+  }
+  return void 0;
+}
+function encodeLibreDataJson(block) {
+  return `{"id":${encodeString(block.id)},"at":${encodeValue(block.at) ?? "null"},"data":${encodeValue(block.data) ?? "null"}}`;
+}
+function opensFence2(text2) {
+  return text2.split(/\r\n|\n|\r/).some((line) => /^ {0,3}(```|~~~)/.test(line));
+}
+function sameJson(a, b) {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameJson(item, b[i]));
+  }
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  const rb = b;
+  return ka.length === kb.length && ka.every((key) => Object.hasOwn(rb, key) && sameJson(a[key], rb[key]));
+}
+function composeLibreDataMessage(input) {
+  if (input.intro !== void 0 && opensFence2(input.intro)) {
+    throw new LibreComposeError("fence-conflict", "the introduction must not contain a line starting with ``` or ~~~");
+  }
+  const intro = input.intro === void 0 ? "" : `${input.intro}
+
+`;
+  const text2 = `${intro}${DATA_OPEN}
+${encodeLibreDataJson(input.block)}
+${FENCE3}`;
+  const bytes = utf8Length(text2);
+  if (bytes > LIBRE_MESSAGE_MAX_BYTES) {
+    throw new LibreComposeError("message-too-large", `message of ${bytes} bytes in UTF-8, limit ${LIBRE_MESSAGE_MAX_BYTES}`);
+  }
+  const read2 = readLibreData(text2);
+  if (read2 === null || read2.id !== input.block.id || read2.at !== input.block.at || !sameJson(read2.data, input.block.data)) {
+    throw new LibreComposeError("message-roundtrip", "the composed message does not read back as the same data block");
+  }
+  return text2;
+}
+function readLibreData(content) {
+  if (content.length > LIMITS.messageChars) return null;
+  if (content.split(/\r\n|\n|\r/).some((line) => PAGE_OPENS.includes(line))) return null;
+  const parts = asPageDialect(content).split(/(\r\n|\n|\r)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    const line = parts[i] ?? "";
+    if (line === PRISME_DATA_OPEN || PAGE_OPENS.includes(line)) parts[i] = INERT_OPEN2;
+    else if (line === DATA_OPEN) parts[i] = PRISME_DATA_OPEN;
+  }
+  const { blocks, issues } = extractBlocks(parts.join(""));
+  if (issues.length > 0) return null;
+  for (const block of blocks) {
+    if (block.kind === "data") return { id: block.value.id, at: block.value.at, data: block.value.data };
+  }
+  return null;
+}
+var FUTURE_TOLERANCE_SECONDS = LIMITS.clockSkewSeconds;
+
+// ../libre/src/data-apply.ts
+var DATA_CHANGED_ATTRIBUTE = "data-prisme-modifie";
+var KINDS2 = ["valeur", "mesure", "etat"];
+var POUR3 = "data-pour";
+var EMPTY = "data-si-vide";
+var HIDDEN = "hidden";
+var NOT_IN_ROWS = ["id", EMPTY, POUR3];
+var LINK_ATTRIBUTES = ["href", "xlink:href"];
+var HEAD_ELEMENTS = 4;
+var STATE = "data-etat";
+var STYLE = "style";
+var MEASURE = "--mesure";
+var MEASURE_DECLARATION = /(?:^|;)[ \t\n\r\f]*--mesure[ \t\n\r\f]*:([^;]*)/g;
+function written(kind, value) {
+  if (typeof value === "number") return formatDataNumber(value);
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "string") return value;
+  throw new TypeError(`a ${kind} value that dataValueIssue refuses`);
+}
+var textOf = (el) => el.children.map((c) => c.kind === "text" ? c.text : "").join("");
+function startingMeasure(style) {
+  if (style === void 0) return null;
+  let last = null;
+  for (const match of style.matchAll(MEASURE_DECLARATION)) last = (match[1] ?? "").trim();
+  if (last === null || last === "") return last;
+  const n = Number(last);
+  return Number.isFinite(n) && Math.abs(n) < 1e21 ? formatDataNumber(n) : last;
+}
+function shown2(el, places, data) {
+  const out = { valeur: null, mesure: null, etat: null };
+  for (const [kind, key] of places) {
+    if (data.has(key)) out[kind] = written(kind, data.get(key));
+    else if (kind === "valeur") out[kind] = textOf(el);
+    else if (kind === "mesure") out[kind] = startingMeasure(el.attrs.get(STYLE));
+    else out[kind] = el.attrs.get(STATE) ?? null;
+  }
+  return out;
+}
+function withMeasure(style, measure) {
+  const declaration = `${MEASURE}:${measure}`;
+  if (style === void 0 || style.trim() === "") return declaration;
+  return /;[ \t\n\r\f]*$/.test(style) ? `${style}${declaration}` : `${style};${declaration}`;
+}
+var hasOwn = (row, key) => Object.prototype.hasOwnProperty.call(row, key);
+var elementChildren = (el) => el.children.filter((c) => c.kind === "element");
+var countElements = (el) => 1 + elementChildren(el).reduce((sum, child) => sum + countElements(child), 0);
+var escapedText = (text2) => text2.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+var escapedValue = (value) => escapedText(value).replace(/"/g, "&#34;");
+function nodeBytes(node) {
+  if (node.kind === "text") return utf8Length(escapedText(node.text));
+  let bytes = utf8Length(`<${node.name}`);
+  for (const [name, value] of node.attrs) bytes += utf8Length(value === "" ? ` ${name}` : ` ${name}="${escapedValue(value)}"`);
+  if (!node.svg && HTML_VOID.has(node.name)) return bytes + 1;
+  if (node.svg && node.children.length === 0) return bytes + 2;
+  for (const child of node.children) bytes += nodeBytes(child);
+  return bytes + 1 + utf8Length(`</${node.name}>`);
+}
+function libreDocumentBytes(doc) {
+  const html = {
+    kind: "element",
+    name: "html",
+    svg: false,
+    attrs: doc.htmlAttrs,
+    attrAt: /* @__PURE__ */ new Map(),
+    at: doc.body.at,
+    children: []
+  };
+  return utf8Length("<!doctype html><head></head>") + nodeBytes(html) + doc.styles.reduce((sum, sheet) => sum + utf8Length(`<style>${sheet}</style>`), 0) + nodeBytes(doc.body);
+}
+function placeElements(body) {
+  const out = /* @__PURE__ */ new Map();
+  const visit = (el) => {
+    for (const key of new Set(placesOf(el).map(([, k]) => k))) {
+      const list = out.get(key);
+      if (list === void 0) out.set(key, [el]);
+      else list.push(el);
+    }
+    if (el.attrs.has(POUR3)) return;
+    for (const child of elementChildren(el)) visit(child);
+  };
+  visit(body);
+  return out;
+}
+function ownBytes(el) {
+  let bytes = 0;
+  for (const [name, value] of el.attrs) bytes += utf8Length(value === "" ? ` ${name}` : ` ${name}="${escapedValue(value)}"`);
+  for (const child of el.children) if (child.kind === "text") bytes += nodeBytes(child);
+  return bytes;
+}
+function withValues(el, values) {
+  const places = placesOf(el);
+  const now = shown2(el, places, values);
+  const attrs = new Map(el.attrs);
+  let text2 = null;
+  for (const [kind, key] of places) {
+    if (!values.has(key)) continue;
+    if (kind === "valeur") text2 = now.valeur;
+    else if (kind === "mesure") attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), now.mesure ?? ""));
+    else attrs.set(STATE, now.etat ?? "");
+  }
+  return { ...el, attrs, children: text2 === null ? el.children : textChildren(el, text2) };
+}
+var packBytes = (el, context) => packCitationBytes(el, context.images) + elementChildren(el).reduce((sum, child) => sum + packBytes(child, context), 0);
+function containersOf(body) {
+  const out = [];
+  const visit = (el) => {
+    const key = el.attrs.get(POUR3);
+    if (key !== void 0) {
+      if (isDataKey(key)) out.push(el);
+      return;
+    }
+    for (const child of elementChildren(el)) visit(child);
+  };
+  visit(body);
+  return out;
+}
+function rowsForbidden(container) {
+  const forbidden = (el) => {
+    if (NOT_IN_ROWS.some((name) => el.attrs.has(name))) return true;
+    for (const name of LINK_ATTRIBUTES) {
+      const href = el.attrs.get(name);
+      if (href !== void 0 && (href.charCodeAt(0) !== 35 || answerOf(href) !== null)) return true;
+    }
+    return elementChildren(el).some(forbidden);
+  };
+  return elementChildren(container).some(forbidden);
+}
+function rowCell(row, template) {
+  return (kind, key) => {
+    const value = hasOwn(row, key) ? row[key] : void 0;
+    if (value !== void 0 && dataValueIssue(template.get(key) ?? /* @__PURE__ */ new Set(), value) === null) return written(kind, value);
+    return kind === "mesure" ? "0" : "";
+  };
+}
+function startingCell(row) {
+  const shownBy = /* @__PURE__ */ new Map();
+  const visit = (el) => {
+    const places = placesOf(el);
+    const now = shown2(el, places, /* @__PURE__ */ new Map());
+    for (const [kind, key] of places) if (!shownBy.has(`${kind} ${key}`)) shownBy.set(`${kind} ${key}`, now[kind]);
+    for (const child of elementChildren(el)) visit(child);
+  };
+  if (row !== void 0) visit(row);
+  return (kind, key) => shownBy.get(`${kind} ${key}`) ?? null;
+}
+function rowIssues(key, rows, template) {
+  const out = [];
+  rows.forEach((row, i) => {
+    const at2 = (name) => `${key}[${String(i)}].${name}`;
+    for (const [name, kinds] of template) {
+      const reason = hasOwn(row, name) ? dataValueIssue(kinds, row[name]) : "missing-in-row";
+      if (reason !== null) out.push({ key: at2(name), reason, row: i });
+    }
+    for (const name of Object.keys(row)) if (!template.has(name)) out.push({ key: at2(name), reason: "unknown-key", row: i });
+  });
+  return out;
+}
+function rowsWeight(containers, table, template, context, room) {
+  let bytes = 0;
+  let pack = 0;
+  for (const container of containers) {
+    for (const child of container.children) {
+      bytes -= nodeBytes(child);
+      if (child.kind === "element") pack -= packBytes(child, context);
+    }
+  }
+  for (const container of containers) {
+    const first = elementChildren(container)[0];
+    if (first === void 0) continue;
+    for (const row of table) {
+      const cell = rowCell(row, template);
+      const copy = copied(first, cell, cell);
+      bytes += nodeBytes(copy);
+      pack += packBytes(copy, context);
+      if (bytes > room.bytes || pack > room.pack) return { bytes, pack };
+    }
+  }
+  return { bytes, pack };
+}
+function accepted(doc, data, places, context, counted) {
+  const { keys, rows } = places;
+  const containers = containersOf(doc.body);
+  const values = /* @__PURE__ */ new Map();
+  const tables = /* @__PURE__ */ new Map();
+  const issues = /* @__PURE__ */ new Map();
+  const simple = [];
+  for (const [key, value] of Object.entries(data)) {
+    const template = rows.get(key);
+    if (template === void 0) {
+      const reason2 = dataValueIssue(keys.get(key) ?? /* @__PURE__ */ new Set(), value);
+      if (reason2 === null) simple.push([key, value]);
+      else issues.set(key, [{ key, reason: reason2 }]);
+      continue;
+    }
+    const reason = dataRowsIssue(value) ?? (containers.some((c) => c.attrs.get(POUR3) === key && rowsForbidden(c)) ? "rows-not-allowed" : null);
+    if (reason !== null) issues.set(key, [{ key, reason }]);
+    else tables.set(key, value);
+  }
+  let total = HEAD_ELEMENTS + doc.styles.length + countElements(doc.body);
+  const delta = (key, table) => containers.filter((c) => c.attrs.get(POUR3) === key).reduce((sum, c) => {
+    const template = elementChildren(c)[0];
+    const starting = elementChildren(c).reduce((n, child) => n + countElements(child), 0);
+    return sum + table.length * (template === void 0 ? 0 : countElements(template)) - starting;
+  }, 0);
+  let bytes = tables.size === 0 && simple.length === 0 ? 0 : libreDocumentBytes(doc);
+  let pack = tables.size === 0 ? 0 : packBytes(doc.body, context);
+  if (simple.length > 0) {
+    const elementsOf2 = placeElements(doc.body);
+    for (const [key, value] of simple) {
+      const next = new Map(values).set(key, value);
+      const grown = (elementsOf2.get(key) ?? []).reduce((sum, el) => sum + ownBytes(withValues(el, next)) - ownBytes(withValues(el, values)), 0);
+      if (bytes + grown > LIBRE_FLOOR.bytes) issues.set(key, [{ key, reason: "too-large" }]);
+      else {
+        values.set(key, value);
+        bytes += grown;
+      }
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (const container of containers) {
+    const key = container.attrs.get(POUR3) ?? "";
+    const table = tables.get(key);
+    if (table === void 0 || seen.has(key)) continue;
+    seen.add(key);
+    const next = total + delta(key, table);
+    const ignore = (reason) => {
+      tables.delete(key);
+      issues.set(key, [{ key, reason }]);
+    };
+    if (next > LIBRE_FLOOR.elements) {
+      ignore("too-many-elements");
+      continue;
+    }
+    const weight = rowsWeight(
+      containers.filter((c) => c.attrs.get(POUR3) === key),
+      table,
+      rows.get(key) ?? /* @__PURE__ */ new Map(),
+      context,
+      { bytes: LIBRE_FLOOR.bytes - bytes, pack: LIBRE_FLOOR.packImagesBytes - pack }
+    );
+    if (bytes + weight.bytes > LIBRE_FLOOR.bytes || pack + weight.pack > LIBRE_FLOOR.packImagesBytes) {
+      ignore("too-large");
+      continue;
+    }
+    total = next;
+    bytes += weight.bytes;
+    pack += weight.pack;
+  }
+  const ignored = [];
+  if (counted) {
+    for (const key of Object.keys(data)) {
+      const table = tables.get(key);
+      if (table !== void 0) ignored.push(...rowIssues(key, table, rows.get(key) ?? /* @__PURE__ */ new Map()));
+      else ignored.push(...issues.get(key) ?? []);
+    }
+  }
+  return { accepted: { values, tables }, ignored };
+}
+function textChildren(el, text2) {
+  if (text2 === "") return [];
+  const node = { kind: "text", text: text2, at: el.children[0]?.at ?? el.at };
+  return [node];
+}
+function copied(el, now, base) {
+  let children = null;
+  el.children.forEach((child, i) => {
+    if (child.kind !== "element") return;
+    const next = copied(child, now, base);
+    if (next === child) return;
+    children ??= [...el.children];
+    children[i] = next;
+  });
+  const places = placesOf(el);
+  if (places.length === 0) return children === null ? el : { ...el, children };
+  const attrs = new Map(el.attrs);
+  let text2 = null;
+  let changed = false;
+  for (const [kind, key] of places) {
+    const value = now(kind, key) ?? "";
+    if (value !== base(kind, key)) changed = true;
+    if (kind === "valeur") text2 = value;
+    else if (kind === "mesure") attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), value));
+    else attrs.set(STATE, value);
+  }
+  if (changed) attrs.set(DATA_CHANGED_ATTRIBUTE, "");
+  return { ...el, attrs, children: text2 === null ? children ?? el.children : textChildren(el, text2) };
+}
+function rowsFor(container, table, template, previous) {
+  const starting = elementChildren(container);
+  const first = starting[0];
+  if (first === void 0) return [];
+  return table.map((row, i) => {
+    const before = previous?.[i];
+    const base = previous === void 0 ? startingCell(starting[i]) : before === void 0 ? () => null : rowCell(before, template);
+    return copied(first, rowCell(row, template), base);
+  });
+}
+function applied(el, context) {
+  const current = context.current.values;
+  const previous = context.previous.values;
+  let children = null;
+  let reverted = false;
+  const pour = el.attrs.get(POUR3);
+  if (pour === void 0) {
+    for (let i = 0; i < el.children.length; i++) {
+      const child = el.children[i];
+      if (child === void 0 || child.kind !== "element") continue;
+      const next = applied(child, context);
+      if (next === child) continue;
+      children ??= [...el.children];
+      children[i] = next;
+    }
+  } else {
+    const table2 = context.current.tables.get(pour);
+    if (table2 !== void 0) {
+      children = rowsFor(el, table2, context.rows.get(pour) ?? /* @__PURE__ */ new Map(), context.previous.tables.get(pour));
+    } else reverted = context.previous.tables.has(pour);
+  }
+  const empty = el.attrs.get(EMPTY);
+  const table = empty === void 0 ? void 0 : context.current.tables.get(empty);
+  let hide = null;
+  if (table !== void 0 && table.length > 0 !== el.attrs.has(HIDDEN)) hide = table.length > 0;
+  const places = placesOf(el);
+  if (places.length === 0 && hide === null && !reverted) return children === null ? el : { ...el, children };
+  const writes = places.filter(([, key]) => current.has(key));
+  const now = shown2(el, places, current);
+  const before = shown2(el, places, previous);
+  const changed = reverted || KINDS2.some((kind) => now[kind] !== before[kind]);
+  if (writes.length === 0 && !changed && hide === null) return children === null ? el : { ...el, children };
+  const attrs = new Map(el.attrs);
+  let text2 = null;
+  for (const [kind] of writes) {
+    if (kind === "valeur") text2 = now.valeur;
+    else if (kind === "mesure") attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), now.mesure ?? ""));
+    else attrs.set(STATE, now.etat ?? "");
+  }
+  if (hide === true) attrs.set(HIDDEN, "");
+  else if (hide === false) attrs.delete(HIDDEN);
+  if (changed) attrs.set(DATA_CHANGED_ATTRIBUTE, "");
+  if (text2 !== null) {
+    const node = { kind: "text", text: text2, at: el.children[0]?.at ?? el.at };
+    return { ...el, attrs, children: [node] };
+  }
+  return { ...el, attrs, children: children ?? el.children };
+}
+function applyLibreData(doc, data, previous, context) {
+  const places = dataPlaces(doc.body);
+  const current = accepted(doc, data, places, context, true);
+  const before = previous === null ? { values: /* @__PURE__ */ new Map(), tables: /* @__PURE__ */ new Map() } : accepted(doc, previous, places, context, false).accepted;
+  const body = applied(doc.body, { current: current.accepted, previous: before, rows: places.rows });
+  return {
+    document: body === doc.body ? doc : { ...doc, body },
+    applied: current.accepted.values.size + current.accepted.tables.size,
+    ignored: current.ignored
+  };
 }
 
 // src/answer.ts
@@ -4311,9 +4974,11 @@ var ARGUMENT = /* @__PURE__ */ new Set([
   "theme-name-invalid",
   "theme-name-taken",
   "theme-label-invalid",
-  "theme-label-taken"
+  "theme-label-taken",
+  "data-file-invalid"
 ]);
 var SEND = /* @__PURE__ */ new Set(["send-failed"]);
+var UNPUBLISHED = /* @__PURE__ */ new Set(["data-page-unpublished"]);
 var ENVIRONMENT = /* @__PURE__ */ new Set(["config-missing", "config-unsafe", "config-invalid", "journal-failed", "maybe-sent"]);
 var RESERVED_NOTICE = new RegExp(OLD_READER_ATTRIBUTE, "i");
 var NOTICE_SIZE_HEAD = "the old-reader notice (88 bytes in UTF-8) is added to pages with answers: ";
@@ -4326,6 +4991,7 @@ function inAgentFile(issue2, at2) {
 function exitCodeFor(errors) {
   if (errors.length === 0) return 0;
   const has = (set2) => errors.some((e) => set2.has(e.code));
+  if (has(UNPUBLISHED)) return 3;
   if (has(SIZE)) return 4;
   if (has(ARGUMENT)) return 2;
   if (has(ENVIRONMENT)) return 6;
@@ -4471,6 +5137,123 @@ async function publishLibre(input, deps) {
   return result.ok ? result : { ...result, errors: result.errors.map((e) => locatedInFile(e, input.text)) };
 }
 
+// src/data.ts
+function issueCode(reason) {
+  if (reason === "unknown-key") return "data-key-unknown";
+  return reason === "too-large" ? "data-page-too-large" : `data-${reason}`;
+}
+var REASON_TEXT = {
+  "unknown-key": "is not a key of the page (data-valeur, data-mesure or data-etat-de outside a data-pour template)",
+  "wrong-type": "has the wrong type: a text or a number for data-valeur, a number for data-mesure, a token [a-z0-9-]{1,32} or a boolean for data-etat-de",
+  "text-too-long": "is a text longer than 500 characters",
+  "char-forbidden": "holds a refused character (control, carriage return, line or paragraph separator, invisible mark)",
+  "number-out-of-range": "is a number that is not finite or above 1 000 000 000 in absolute value",
+  "too-many-rows": "has too many rows",
+  "too-many-elements": "would make the page too large",
+  "row-not-flat": "has a row that is not a flat object",
+  "row-too-many-keys": "has a row with too many keys",
+  "missing-in-row": "has a row without a key of its template",
+  "rows-not-allowed": "is a table, but the key is not a data-pour container",
+  "too-large": "would make the page pass 60 000 bytes once its value is written at each of its places (data-valeur, data-mesure, data-etat-de): shorten the value, or write the key at fewer places"
+};
+function isObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+var TABLE_CODES = {
+  "wrong-type": "data-rows-not-array",
+  "too-many-rows": "data-rows-too-many",
+  "row-not-flat": "data-rows-not-flat",
+  "row-too-many-keys": "data-rows-too-many-keys"
+};
+var TABLE_TEXT = {
+  "wrong-type": 'is a data-pour key: its value is a table of rows, [ { "key": value, \u2026 }, \u2026 ]',
+  "too-many-rows": "has more than 200 rows",
+  "row-not-flat": 'has a row that is not a flat object: each row is { "key": value, \u2026 }, each value a text, a number or a boolean',
+  "row-too-many-keys": "has a row of more than 32 keys",
+  "too-many-elements": "would make the page pass 5 000 elements once its rows are copied: send fewer rows",
+  "too-large": "would make the page pass 60 000 bytes, or 1 048 576 bytes of pack images counted at each citation, once its rows are copied: send fewer or shorter rows"
+};
+function issueOf(ignored, tables) {
+  const named = `the key \xAB ${ignored.key} \xBB`;
+  if (ignored.row !== void 0) {
+    if (ignored.reason === "missing-in-row") {
+      return err2("data-rows-missing-key", `${named} is missing: each row holds every key of the template of its data-pour`);
+    }
+    if (ignored.reason === "unknown-key") {
+      return err2("data-key-unknown", `${named} is not a key of the template of its data-pour (data-valeur, data-mesure or data-etat-de inside the first row)`);
+    }
+  } else if (tables.has(ignored.key)) {
+    const text2 = TABLE_TEXT[ignored.reason];
+    if (text2 !== void 0) return err2(TABLE_CODES[ignored.reason] ?? issueCode(ignored.reason), `${named} ${text2}`);
+  }
+  return err2(issueCode(ignored.reason), `${named} ${REASON_TEXT[ignored.reason]}`);
+}
+function checkDataFile(document, data, context) {
+  if (!isObject(data)) return [err2("data-file-invalid", 'the data file must hold one JSON object: { "key": value, \u2026 }')];
+  const tables = new Set(dataPlaces(document.body).rows.keys());
+  return applyLibreData(document, data, null, context).ignored.map((ignored) => issueOf(ignored, tables));
+}
+function unpublishedError(journal, room, id, version) {
+  const lines = journal.filter((e) => e.kind === "libre" && e.room === room && e.id === id);
+  if (!lines.some(isProof)) {
+    return err2("data-page-unpublished", `the page \xAB ${id} \xBB was never published in this room: publish it with the page command first, then send its data`);
+  }
+  const highest2 = Math.max(...lines.map((e) => e.version ?? 0));
+  if (highest2 !== version) {
+    return err2("data-page-unpublished", `this room shows version ${highest2} of the page \xAB ${id} \xBB, not version ${version} of the --page file: publish the file with the page command first, then send its data`);
+  }
+  if (!lines.some((e) => isProof(e) && e.version === version)) {
+    return err2("data-page-unpublished", `version ${version} of the page \xAB ${id} \xBB may not have been published in this room (maybe-sent): check the room, publish it with the page command if it is missing, then send its data`);
+  }
+  return null;
+}
+function refused3(base, errors) {
+  return { ...base, ok: false, sha256: "", chars: 0, applied: 0, errors };
+}
+async function publishLibreData(input, deps) {
+  const base = { kind: "donnees", id: "", dryRun: input.dryRun };
+  const page = parsePage(input.pageText).page;
+  if (page) {
+    base.id = page.header.id;
+    base.version = page.header.version;
+  }
+  const argErrors = [roomError(input.room), input.intro === void 0 ? null : introError(input.intro)].filter((e) => e !== null);
+  const { context } = kitDesign();
+  const verdict = validateLibreFile(input.pageText, context);
+  const issues = verdict.ok ? [] : verdict.issues.map((i) => ({ code: i.code, message: i.message, line: i.line, column: i.column }));
+  if (argErrors.length > 0 || !verdict.ok) return refused3(base, [...argErrors, ...issues]);
+  if (!page) return refused3(base, [err2("page-invalid", "the page could not be read")]);
+  const unpublished = unpublishedError(input.journal, input.room, page.header.id, page.header.version);
+  if (unpublished && !input.dryRun) return refused3(base, [unpublished]);
+  const before = unpublished ? [unpublished] : [];
+  let data;
+  try {
+    data = JSON.parse(input.dataText);
+  } catch {
+    return refused3(base, [
+      ...before,
+      err2("data-file-invalid", 'the data file is not valid JSON: write one object { "key": value, \u2026 }')
+    ]);
+  }
+  const dataIssues = checkDataFile(verdict.document, data, context);
+  if (dataIssues.length > 0 || !isObject(data)) return refused3(base, [...before, ...dataIssues]);
+  let message;
+  try {
+    message = composeLibreDataMessage({
+      ...input.intro === void 0 ? {} : { intro: input.intro },
+      block: { id: page.header.id, at: Math.floor(deps.now().getTime() / 1e3), data }
+    });
+  } catch (e) {
+    if (!(e instanceof LibreComposeError)) throw e;
+    const prefix = `${e.code}: `;
+    return refused3(base, [...before, err2(e.code, e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message)]);
+  }
+  if (unpublished) return refused3(base, before);
+  const result = await sendLibre(base, input.room, message, deps);
+  const left = result.ok || result.errors.some((e) => e.code === "maybe-sent" || e.code === "journal-failed");
+  return { ...result, applied: left ? Object.keys(data).length : 0 };
+}
+
 // ../libre-plugin/src/i18n.ts
 var MESSAGES = {
   fr: {
@@ -4567,7 +5350,27 @@ var MESSAGES = {
     "answer.failed": "R\xE9ponse \xAB {value} \xBB non envoy\xE9e : r\xE9essayez",
     "answer.signIn": "Connectez-vous \xE0 Buzz pour r\xE9pondre",
     "answer.expected": "R\xE9ponse attendue de {key}",
-    "answer.pageChanged": "La page a chang\xE9 : relisez-la"
+    "answer.pageChanged": "La page a chang\xE9 : relisez-la",
+    // La ligne des Données, au-dessus du cadre (§6.4) ; le dépli dit « clé : raison » pour chaque clé ignorée (EM11).
+    "data.line": "Donn\xE9es du {date}",
+    "data.changed": "{n} valeurs chang\xE9es",
+    "data.changedOne": "1 valeur chang\xE9e",
+    "data.ignored": "{n} ignor\xE9es",
+    "data.ignoredOne": "1 ignor\xE9e",
+    "data.more": "et {n} autres",
+    "data.detail": "{key} : {reason}",
+    "data.reason.unknown-key": "cl\xE9 inconnue de la page",
+    "data.reason.wrong-type": "type inattendu",
+    "data.reason.text-too-long": "texte trop long",
+    "data.reason.char-forbidden": "caract\xE8re refus\xE9",
+    "data.reason.number-out-of-range": "nombre hors borne",
+    "data.reason.too-many-rows": "trop de lignes",
+    "data.reason.too-many-elements": "trop d'\xE9l\xE9ments dans les lignes",
+    "data.reason.row-not-flat": "ligne qui n'est pas un objet simple",
+    "data.reason.row-too-many-keys": "trop de cl\xE9s dans une ligne",
+    "data.reason.missing-in-row": "cl\xE9 absente d'une ligne",
+    "data.reason.rows-not-allowed": "lignes non attendues",
+    "data.reason.too-large": "trop lourd pour la page"
   },
   en: {
     "card.kind": "Free page",
@@ -4657,7 +5460,26 @@ var MESSAGES = {
     "answer.failed": "Answer \u201C{value}\u201D not sent: try again",
     "answer.signIn": "Sign in to Buzz to answer",
     "answer.expected": "Answer expected from {key}",
-    "answer.pageChanged": "The page has changed: read it again"
+    "answer.pageChanged": "The page has changed: read it again",
+    "data.line": "Data of {date}",
+    "data.changed": "{n} values changed",
+    "data.changedOne": "1 value changed",
+    "data.ignored": "{n} not applied",
+    "data.ignoredOne": "1 not applied",
+    "data.more": "and {n} others",
+    "data.detail": "{key}: {reason}",
+    "data.reason.unknown-key": "key unknown to the page",
+    "data.reason.wrong-type": "unexpected type",
+    "data.reason.text-too-long": "text too long",
+    "data.reason.char-forbidden": "refused character",
+    "data.reason.number-out-of-range": "number out of range",
+    "data.reason.too-many-rows": "too many rows",
+    "data.reason.too-many-elements": "too many elements in the rows",
+    "data.reason.row-not-flat": "row that is not a plain object",
+    "data.reason.row-too-many-keys": "too many keys in a row",
+    "data.reason.missing-in-row": "key missing from a row",
+    "data.reason.rows-not-allowed": "rows not expected",
+    "data.reason.too-large": "too heavy for the page"
   }
 };
 
@@ -4883,18 +5705,18 @@ function splitTop(value, sep2) {
   if (sep2 === "," || part !== "") out.push(part.trim());
   return out;
 }
-var lengthRule = (units, min, max, shown2) => (value) => {
+var lengthRule = (units, min, max, shown3) => (value) => {
   const px = lengthPx(value, units);
-  return px !== null && px >= min && px <= max ? null : `a length from ${shown2} (${units.join(", ")})`;
+  return px !== null && px >= min && px <= max ? null : `a length from ${shown3} (${units.join(", ")})`;
 };
 var TRACKING = lengthRule(["em", "rem", "px"], -1.6, 3.2, "-0.1em to 0.2em");
 var SHADOW_BLUR = { units: ["px"], min: 0, max: 48, shown: "0 to 48px" };
 var SHADOW_SHIFT = { units: ["px"], min: -24, max: 24, shown: "-24px to 24px" };
 var SHADOW_PARTS_MAX = 4;
 function shadowFault(value) {
-  const shown2 = `1 to ${SHADOW_PARTS_MAX} shadows \xAB x y blur spread colour \xBB, x and y and spread from ${SHADOW_SHIFT.shown}, blur from ${SHADOW_BLUR.shown}, a measurable colour (alpha allowed)`;
+  const shown3 = `1 to ${SHADOW_PARTS_MAX} shadows \xAB x y blur spread colour \xBB, x and y and spread from ${SHADOW_SHIFT.shown}, blur from ${SHADOW_BLUR.shown}, a measurable colour (alpha allowed)`;
   const parts = splitTop(value, ",");
-  if (parts.length < 1 || parts.length > SHADOW_PARTS_MAX) return shown2;
+  if (parts.length < 1 || parts.length > SHADOW_PARTS_MAX) return shown3;
   for (const part of parts) {
     const [x = "", y = "", blur = "", spread = "", colour = "", ...rest] = splitTop(part, " ");
     const within = (v, r) => {
@@ -4902,7 +5724,7 @@ function shadowFault(value) {
       return px !== null && px >= r.min && px <= r.max;
     };
     if (rest.length > 0 || !within(x, SHADOW_SHIFT) || !within(y, SHADOW_SHIFT) || !within(blur, SHADOW_BLUR) || !within(spread, SHADOW_SHIFT) || !isShadowColour(colour)) {
-      return shown2;
+      return shown3;
     }
   }
   return null;
@@ -5263,7 +6085,8 @@ var COMMANDS = {
     required: ["fichier", "nom", "libelle", "salon"]
   },
   "valider-theme": { options: ["fichier", "nom", "libelle"], flags: [], required: ["fichier", "nom", "libelle"] },
-  reponse: { options: ["message", "auteur", "salon", "page", "intro"], flags: [], required: ["message", "auteur", "salon", "page"] }
+  reponse: { options: ["message", "auteur", "salon", "page", "intro"], flags: [], required: ["message", "auteur", "salon", "page"] },
+  donnees: { options: ["page", "fichier", "salon", "intro"], flags: ["a-blanc"], required: ["page", "fichier", "salon"] }
 };
 var MAX_FILE_BYTES = 4 * 95e3;
 function argumentError(message) {
@@ -5371,6 +6194,26 @@ async function run(command, values, env) {
   if (command === "reponse") return answer(values, env);
   const dryRun = values["a-blanc"] === true;
   const optional = { intro: values.intro, for: values.pour };
+  if (command === "donnees") {
+    const pageText = readInput(str("page"), env.cwd);
+    const dataText = readInput(str("fichier"), env.cwd);
+    const deps2 = depsFor(env.home, dryRun, str("salon"));
+    let journal;
+    try {
+      journal = readJournal(loadLibreConfig(env.home).dir);
+    } catch (e) {
+      if (!(e instanceof JournalReadError)) throw e;
+      throw new KitError(6, "journal-failed", `cannot read the journal: ${e.message}`);
+    }
+    return publishLibreData({
+      pageText,
+      dataText,
+      room: str("salon"),
+      intro: values.intro,
+      dryRun,
+      journal
+    }, deps2);
+  }
   if (command === "themes") return publishThemes({ room: str("salon"), ...optional, dryRun }, depsFor(env.home, dryRun, str("salon")));
   const text2 = readInput(str("fichier"), env.cwd);
   if (command === "valider") return libreVerdict(text2);
@@ -5392,17 +6235,18 @@ async function main(argv, env) {
   const dryRunAsked = command === "valider" || command === "valider-theme" || command === "reponse" || argv.includes("--a-blanc");
   let result;
   try {
-    if (!command) throw argumentError(`unknown command \xAB ${name} \xBB: valider, page, themes, theme, valider-theme or reponse`);
+    if (!command) throw argumentError(`unknown command \xAB ${name} \xBB: valider, page, themes, theme, valider-theme, reponse or donnees`);
     result = await run(command, readOptions(command, argv.slice(1)), env);
   } catch (e) {
     const error = e instanceof KitError ? { code: e.code, message: e.message } : { code: "internal-error", message: e instanceof Error ? e.message : String(e) };
-    const kind = command === "themes" ? "themes" : command === "theme" || command === "valider-theme" ? "theme" : command === "reponse" ? "reponse" : "libre";
+    const kind = command === "themes" ? "themes" : command === "theme" || command === "valider-theme" ? "theme" : command === "reponse" ? "reponse" : command === "donnees" ? "donnees" : "libre";
     env.stdout(JSON.stringify({
       ok: false,
       kind,
       id: "",
       sha256: "",
       chars: 0,
+      ...kind === "donnees" ? { applied: 0 } : {},
       dryRun: dryRunAsked,
       errors: [error]
     }));

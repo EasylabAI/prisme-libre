@@ -576,11 +576,11 @@ function readHeader(lines, keys, unknownKeys) {
   for (; sep < lines.length; sep++) {
     let line = lines[sep] ?? "";
     if (!line.startsWith("@")) break;
-    let space = line.indexOf(" "), key4 = space === -1 ? line.slice(1) : line.slice(1, space), value = space === -1 ? "" : line.slice(space + 1), k = keys.find((known) => known === key4);
+    let space = line.indexOf(" "), key5 = space === -1 ? line.slice(1) : line.slice(1, space), value = space === -1 ? "" : line.slice(space + 1), k = keys.find((known) => known === key5);
     if (k === void 0) {
       unknownKeys === "refuse" && issues.push(issue(
         "header-key-unknown",
-        `@${key4} is not a header key of a page: use @id, @titre, @v, @pour and @pack only`,
+        `@${key5} is not a header key of a page: use @id, @titre, @v, @pour and @pack only`,
         sep + 1
       ));
       continue;
@@ -973,8 +973,8 @@ var NAME_MAX2 = 40, LT = 60, GT = 62, AMP = 38, SLASH2 = 47, BANG = 33, QUESTION
       }
       this.i++, value = this.value(name, at2);
     } else isBlankUnit(u) && this.hasEqualsAfterBlanks() ? this.unexpected(this.i, "attribute-malformed", `no space around =: ${MSG_ATTRIBUTE}`, at2) : u !== GT && u !== SLASH2 && !isBlankUnit(u) ? (u < 0 && this.fail("tag-malformed", `the tag <${shown(tag, 30)} is not finished: end it with >`, at2), this.unexpected(this.i, "attribute-malformed", MSG_ATTRIBUTE, at2)) : this.xml && this.fail("attribute-malformed", `an svg file is read as XML, where every attribute has a value: write ${shown(name, 30)}="\u2026"`, at2);
-    let key4 = foldAscii(name);
-    folded.has(key4) && this.fail("attribute-duplicate", `${shown(name, 30)} is written twice on <${shown(tag, 30)}> (the browser ignores case in attribute names): keep one`, at2), attrs.size >= LIBRE_FLOOR.attributesPerTag && this.fail("too-many-attributes", `a tag has ${LIBRE_FLOOR.attributesPerTag} attributes at most`, at2), value.length > LIBRE_FLOOR.attributeChars && this.fail("attribute-too-long", `the value of ${name} has ${value.length} characters, ${LIBRE_FLOOR.attributeChars} at most: shorten it`, at2), folded.add(key4), attrs.set(name, value), attrAt.set(name, at2);
+    let key5 = foldAscii(name);
+    folded.has(key5) && this.fail("attribute-duplicate", `${shown(name, 30)} is written twice on <${shown(tag, 30)}> (the browser ignores case in attribute names): keep one`, at2), attrs.size >= LIBRE_FLOOR.attributesPerTag && this.fail("too-many-attributes", `a tag has ${LIBRE_FLOOR.attributesPerTag} attributes at most`, at2), value.length > LIBRE_FLOOR.attributeChars && this.fail("attribute-too-long", `the value of ${name} has ${value.length} characters, ${LIBRE_FLOOR.attributeChars} at most: shorten it`, at2), folded.add(key5), attrs.set(name, value), attrAt.set(name, at2);
   }
   value(name, at2) {
     let parts = [];
@@ -1482,6 +1482,77 @@ function asPageDialect(content) {
   return parts.join("");
 }
 
+var DATA_KEYS_MAX = 200, DATA_TEXT_MAX = 500, DATA_NUMBER_MAX = 1e9, DATA_STATE_PATTERN = /^[a-z0-9-]{1,32}$/, DATA_ROWS_MAX = 200, DATA_ROW_KEYS_MAX = 32, DATA_PLACE_ATTRIBUTES = {
+  valeur: "data-valeur",
+  mesure: "data-mesure",
+  etat: "data-etat-de"
+}, KINDS = ["valeur", "mesure", "etat"], TO_FIXED_MAX = 1e21, POUR = "data-pour";
+function isDataKey(text2) {
+  return text2.length <= LIMITS.idMaxLength && ID_PATTERN.test(text2);
+}
+function placesOf(el) {
+  let out = [];
+  for (let kind of KINDS) {
+    let key5 = el.attrs.get(DATA_PLACE_ATTRIBUTES[kind]);
+    key5 !== void 0 && isDataKey(key5) && out.push([kind, key5]);
+  }
+  return out;
+}
+function gather(el, into, deep) {
+  for (let [kind, key5] of placesOf(el)) {
+    let set2 = into.get(key5);
+    set2 === void 0 ? into.set(key5, new Set([kind])) : set2.add(kind);
+  }
+  if (deep) for (let child of el.children) child.kind === "element" && gather(child, into, !0);
+}
+function dataPlaces(body) {
+  let keys = new Map(), rows = new Map(), visit = (el) => {
+    gather(el, keys, !1);
+    let pour = el.attrs.get(POUR);
+    if (pour === void 0) {
+      for (let child of el.children) child.kind === "element" && visit(child);
+      return;
+    }
+    if (!isDataKey(pour)) return;
+    let template = rows.get(pour);
+    template === void 0 && rows.set(pour, template = new Map());
+    let first = el.children.find((c) => c.kind === "element");
+    first !== void 0 && gather(first, template, !0);
+  };
+  return visit(body), { keys, rows };
+}
+function formatDataNumber(n) {
+  if (!Number.isFinite(n)) throw new RangeError(`formatDataNumber: ${String(n)} is not finite`);
+  if (Math.abs(n) >= TO_FIXED_MAX) throw new RangeError(`formatDataNumber: ${String(n)} needs an exponent`);
+  let text2 = n.toFixed(4);
+  return text2.includes(".") && (text2 = text2.replace(/0+$/, "").replace(/\.$/, "")), text2 === "-0" ? "0" : text2;
+}
+var numberIssue = (n) => Number.isFinite(n) && Math.abs(n) <= DATA_NUMBER_MAX ? null : "number-out-of-range";
+function kindIssue(kind, value) {
+  return kind === "etat" ? typeof value == "boolean" || typeof value == "string" && DATA_STATE_PATTERN.test(value) ? null : "wrong-type" : typeof value == "number" ? numberIssue(value) : kind === "mesure" || typeof value != "string" ? "wrong-type" : value.length > DATA_TEXT_MAX ? "text-too-long" : firstForbiddenCodePoint(value) >= 0 ? "char-forbidden" : null;
+}
+function dataValueIssue(kinds, value) {
+  if (kinds.size === 0) return "unknown-key";
+  for (let kind of KINDS) {
+    if (!kinds.has(kind)) continue;
+    let issue2 = kindIssue(kind, value);
+    if (issue2 !== null) return issue2;
+  }
+  return null;
+}
+function dataRowsIssue(value) {
+  if (!Array.isArray(value)) return "wrong-type";
+  if (value.length > DATA_ROWS_MAX) return "too-many-rows";
+  for (let row3 of value) {
+    if (typeof row3 != "object" || row3 === null || Array.isArray(row3)) return "row-not-flat";
+    let values = Object.values(row3);
+    if (values.some((v) => typeof v != "string" && typeof v != "number" && typeof v != "boolean"))
+      return "row-not-flat";
+    if (values.length > DATA_ROW_KEYS_MAX) return "row-too-many-keys";
+  }
+  return null;
+}
+
 function frozenRule(rule) {
   return rule.mode === "sites" ? Object.freeze({ mode: "sites", sites: Object.freeze([...rule.sites]) }) : Object.freeze({ mode: rule.mode });
 }
@@ -1556,7 +1627,7 @@ var SVG_GLOBAL = new Set(["id", "class", "style", "role", "lang"]), XMLNS = {
   caption: new Set(["table"]),
   colgroup: new Set(["table"]),
   col: new Set(["colgroup"])
-}), PACK3 = "pack:", MSG_META = 'only <meta charset="utf-8"> is allowed in head', MSG_CHARSET = 'write <meta charset="utf-8">, in lowercase, with double quotes', MSG_TEXT_ONLY = "<title> holds text only: remove the tags inside it", MSG_LINK_IN_LINK = "a link holds no other link, even through a table or an svg: close the first link before the next one", MSG_ANSWER_ID = 'ids starting with reponse- are reserved for answers (<a href="#reponse-\u2026">): rename this id', MSG_ANSWER_SVG = "an answer is an HTML <a>, not an svg <a>: move it out of the svg", MSG_TOO_MANY_ANSWERS = `a page holds ${ANSWERS_MAX} answers at most, actualiser included: remove some`, MSG_ANSWER_IN_POUR = "an answer cannot be inside a data-pour container: its rows are copied, and each copy would be another button", MSG_RESERVED = "data-prisme- attributes are written by Prisme Libre, never by the page: remove it", MSG_OLD_READER = "data-prisme-ancien is inserted by the publishing script, once, as a direct child of body holding text only: remove it", POUR = "data-pour", CSS_MESSAGES = {
+}), PACK3 = "pack:", MSG_META = 'only <meta charset="utf-8"> is allowed in head', MSG_CHARSET = 'write <meta charset="utf-8">, in lowercase, with double quotes', MSG_TEXT_ONLY = "<title> holds text only: remove the tags inside it", MSG_LINK_IN_LINK = "a link holds no other link, even through a table or an svg: close the first link before the next one", MSG_ANSWER_ID = 'ids starting with reponse- are reserved for answers (<a href="#reponse-\u2026">): rename this id', MSG_ANSWER_SVG = "an answer is an HTML <a>, not an svg <a>: move it out of the svg", MSG_TOO_MANY_ANSWERS = `a page holds ${ANSWERS_MAX} answers at most, actualiser included: remove some`, MSG_ANSWER_IN_POUR = "an answer cannot be inside a data-pour container: its rows are copied, and each copy would be another button", MSG_RESERVED = "data-prisme- attributes are written by Prisme Libre, never by the page: remove it", MSG_OLD_READER = "data-prisme-ancien is inserted by the publishing script, once, as a direct child of body holding text only: remove it", POUR2 = "data-pour", DATA_KEY_ATTRIBUTES = new Set(Object.values(DATA_PLACE_ATTRIBUTES)), MSG_DATA_KEY = "data-valeur, data-mesure and data-etat-de name a data key: a lowercase letter or digit, then lowercase letters, digits or -, 40 characters at most", MSG_DATA_STATE = "data-etat-de needs a data-etat on the same element, the starting state: lowercase letters, digits or -, 32 characters at most, such as ok", MSG_DATA_NOT_TEXT = "a data-valeur element holds text only, which the data replace: remove the tags inside it", msgDataNoText = (name) => `<${name}> cannot hold the text of a data-valeur: the frame would drop it or the browser would move it; put data-valeur on a <span> or a <td>`, MSG_DATA_KEYS = `a page holds ${DATA_KEYS_MAX} distinct data keys at most, data-valeur, data-mesure and data-etat-de together: remove some`, SI_VIDE = "data-si-vide", MSG_ROWS_KEY = "data-pour and data-si-vide name a data key: a lowercase letter or digit, then lowercase letters, digits or -, 40 characters at most", MSG_ROWS_NESTED = "a data-pour container holds no other data-pour: rows have one level only; move the inner list out of the row", MSG_LINK_IN_ROW = "a link to a site cannot be inside a data-pour container: its rows are copied, and the link zones would no longer match the page; put the link outside the rows", MSG_ID_IN_ROW = "an id cannot be inside a data-pour container: its rows are copied, and each copy would repeat the id; remove it", MSG_EMPTY_IN_ROW = "data-si-vide cannot be inside a data-pour container: it is shown when there are no rows, so it goes outside them", MSG_ROWS_TEXT = "a data-pour container holds elements only, blanks between them: its first element is the row copied for each line of data; put the text in an element", MSG_EMPTY_UNKNOWN = "data-si-vide names the key of a data-pour of this page, and none has this key: fix the key or remove data-si-vide", MSG_KEY_CONFLICT = "this key names a data-pour and a data-valeur, data-mesure or data-etat-de of the page: the data give a key either rows or one value, never both; rename one of them", MSG_EMPTY_AROUND = "data-si-vide cannot be on a data-pour container nor around one: it is hidden as soon as there are rows, and the rows with it; put it next to the container", MSG_ROWS_NO_TEMPLATE = "a data-pour container holds at least one element, the row copied for each line of data: write a starting row", MSG_ROW_KEYS = `the row of a data-pour holds ${DATA_ROW_KEYS_MAX} distinct data keys at most, the rows of containers of the same key together: remove some`, CSS_MESSAGES = {
   "css-url-not-allowed": "url() is allowed only as url(#id), a place in this page: the frame loads nothing",
   "css-escape-forbidden": "a backslash escape is not allowed in CSS: write the character itself",
   "css-at-rule-not-allowed": "only @media, @container, @supports, @keyframes and @layer are allowed",
@@ -1576,13 +1647,18 @@ var hasUpper = (name) => {
     if (u >= 65 && u <= 90) return !0;
   }
   return !1;
-}, isEventName = (name) => name.length >= 2 && (name.charCodeAt(0) | 32) === 111 && (name.charCodeAt(1) | 32) === 110, isHtml = (el, ...names) => el !== void 0 && !el.svg && names.includes(el.name), Full = class {
+}, isEventName = (name) => name.length >= 2 && (name.charCodeAt(0) | 32) === 111 && (name.charCodeAt(1) | 32) === 110, isHtml = (el, ...names) => el !== void 0 && !el.svg && names.includes(el.name), holdsPour = (el) => el.attrs.has(POUR2) || el.children.some((c) => c.kind === "element" && holdsPour(c)), Full = class {
 };
 function positionIn(text2, offset) {
   let { line, column } = text2.at;
   for (let j = 0; j < offset && j < text2.text.length; j++)
     text2.text.charCodeAt(j) === 10 ? (line++, column = 1) : column++;
   return { line, column };
+}
+function packCitationBytes(el, images) {
+  if (el.svg || el.name !== "img") return 0;
+  let src = el.attrs.get("src");
+  return src !== void 0 && src.startsWith(PACK3) ? images.size(src.slice(PACK3.length)) : 0;
 }
 var Checker = class {
   constructor(context) {
@@ -1593,6 +1669,11 @@ var Checker = class {
   packBytes = 0;
   answers = 0;
   oldReaderNotices = 0;
+  dataKeys = new Set();
+  rowsKeys = new Set();
+  pageKeys = new Set();
+  containers = [];
+  emptyPlaces = [];
   add(code, message, at2) {
     if (this.issues.push({ code, message, line: at2.line, column: at2.column }), this.issues.length >= LIBRE_FLOOR.issuesMax) throw new Full();
   }
@@ -1600,8 +1681,22 @@ var Checker = class {
     this.attributes(tree.html), this.attributes(tree.head), this.head(tree.head), this.attributes(tree.body), this.children(
       tree.body,
       [tree.html, tree.body],
-      { p: !1, a: !1, heading: !1, pour: tree.body.attrs.has(POUR) }
-    );
+      { p: !1, a: !1, heading: !1, pour: tree.body.attrs.has(POUR2) }
+    ), this.containersEnd();
+    for (let { el, key: key5, at: at2 } of this.emptyPlaces)
+      this.rowsKeys.has(key5) || this.add("data-empty-unknown", MSG_EMPTY_UNKNOWN, el.at), holdsPour(el) && this.add("content-not-allowed", MSG_EMPTY_AROUND, at2);
+  }
+  containersEnd() {
+    let templates = new Map();
+    for (let { el, key: key5, at: at2 } of this.containers) {
+      let first = el.children.find((c) => c.kind === "element");
+      if (first === void 0 && this.add("content-not-allowed", MSG_ROWS_NO_TEMPLATE, at2), this.pageKeys.has(key5) && this.add("data-key-conflict", MSG_KEY_CONFLICT, at2), first === void 0) continue;
+      let union = templates.get(key5);
+      union === void 0 && templates.set(key5, union = new Set());
+      let before = union.size;
+      for (let k of dataPlaces(first).keys.keys()) union.add(k);
+      before <= DATA_ROW_KEYS_MAX && union.size > DATA_ROW_KEYS_MAX && this.add("data-row-keys-too-many", MSG_ROW_KEYS, at2);
+    }
   }
   head(head) {
     let meta = !1, title = !1, styles = 0;
@@ -1638,7 +1733,7 @@ var Checker = class {
     let first = parent.children[0];
     !parent.svg && parent.name === "pre" && first?.kind === "text" && first.text.charCodeAt(0) === 10 && this.add("content-not-allowed", "the browser drops a line feed right after <pre>: start the text on the line of <pre>", first.at);
     for (let child of parent.children)
-      child.kind === "text" ? (parent.svg ? void 0 : TABLE_CHILDREN[parent.name]) !== void 0 && !isBlank(child.text) && this.add("content-not-allowed", `text is not allowed directly in <${parent.name}>: the browser would move it out of the table; put it in a <td> or a <caption>`, child.at) : this.element(child, stack, within);
+      child.kind === "text" ? (parent.svg ? void 0 : TABLE_CHILDREN[parent.name]) !== void 0 && !isBlank(child.text) ? this.add("content-not-allowed", `text is not allowed directly in <${parent.name}>: the browser would move it out of the table; put it in a <td> or a <caption>`, child.at) : parent.attrs.has(POUR2) && !isBlank(child.text) && this.add("content-not-allowed", MSG_ROWS_TEXT, child.at) : this.element(child, stack, within);
   }
   element(el, stack, within) {
     if (!(el.svg ? SVG_TAGS : HTML_TAGS).has(el.name)) {
@@ -1656,7 +1751,7 @@ var Checker = class {
       p: within.p || html && el.name === "p",
       a: within.a || el.name === "a",
       heading: within.heading || html && HEADINGS.has(el.name),
-      pour: within.pour || el.attrs.has(POUR)
+      pour: within.pour || el.attrs.has(POUR2)
     });
   }
   placement(el, stack, within) {
@@ -1682,7 +1777,11 @@ var Checker = class {
   value(el, name, value, at2, pour) {
     let cssAt = () => at2;
     if (name === "id")
-      value.startsWith(ANSWER_PREFIX) && this.add("attribute-invalid", MSG_ANSWER_ID, at2);
+      value.startsWith(ANSWER_PREFIX) && this.add("attribute-invalid", MSG_ANSWER_ID, at2), pour && this.add("content-not-allowed", MSG_ID_IN_ROW, at2);
+    else if (DATA_KEY_ATTRIBUTES.has(name))
+      this.dataPlace(el, name, value, at2), !pour && isDataKey(value) && this.pageKeys.add(value);
+    else if (name === POUR2 || name === SI_VIDE)
+      this.rows(el, name, value, at2, pour);
     else if (name === "href" && el.svg && isAnswerHref(value))
       this.add("link-url-not-allowed", MSG_ANSWER_SVG, at2);
     else if (name === "style")
@@ -1698,18 +1797,27 @@ var Checker = class {
       DIRS.has(value) || this.add("attribute-invalid", "dir is ltr, rtl or auto", at2);
     else if (name === "href") {
       let link = readLink(value, this.context.links);
-      link.ok ? !el.svg && answerOf(value) !== null && this.answer(at2, pour) : this.add(link.code, link.message, at2);
+      link.ok ? !el.svg && answerOf(value) !== null ? this.answer(at2, pour) : link.kind === "external" && pour && this.add("content-not-allowed", MSG_LINK_IN_ROW, at2) : this.add(link.code, link.message, at2);
     } else if (name === "src" && !el.svg && el.name === "img") {
       let image = imageSrcVerdict(value, this.context.images);
-      image.ok ? value.startsWith(PACK3) && this.packImage(value.slice(PACK3.length), at2) : this.add(image.code, image.message, at2);
+      image.ok ? value.startsWith(PACK3) && this.packImage(el, at2) : this.add(image.code, image.message, at2);
     }
   }
-  packImage(name, at2) {
+  packImage(el, at2) {
     let before = this.packBytes;
-    this.packBytes += this.context.images.size(name), before <= LIBRE_FLOOR.packImagesBytes && this.packBytes > LIBRE_FLOOR.packImagesBytes && this.add("pack-images-too-heavy", `the pack images cited by this page weigh ${this.packBytes} bytes, each citation counted, ${LIBRE_FLOOR.packImagesBytes} at most: cite each image fewer times`, at2);
+    this.packBytes += packCitationBytes(el, this.context.images), before <= LIBRE_FLOOR.packImagesBytes && this.packBytes > LIBRE_FLOOR.packImagesBytes && this.add("pack-images-too-heavy", `the pack images cited by this page weigh ${this.packBytes} bytes, each citation counted, ${LIBRE_FLOOR.packImagesBytes} at most: cite each image fewer times`, at2);
   }
   answer(at2, pour) {
     pour && this.add("content-not-allowed", MSG_ANSWER_IN_POUR, at2), this.answers++, this.answers === ANSWERS_MAX + 1 && this.add("too-many-answers", MSG_TOO_MANY_ANSWERS, at2);
+  }
+  dataPlace(el, name, key5, at2) {
+    if (isDataKey(key5) ? this.dataKeys.has(key5) || (this.dataKeys.add(key5), this.dataKeys.size === DATA_KEYS_MAX + 1 && this.add("data-keys-too-many", MSG_DATA_KEYS, at2)) : this.add("data-key-invalid", MSG_DATA_KEY, at2), name === DATA_PLACE_ATTRIBUTES.etat) {
+      let state = el.attrs.get("data-etat");
+      (state === void 0 || !DATA_STATE_PATTERN.test(state)) && this.add("data-state-missing", MSG_DATA_STATE, at2);
+    } else name === DATA_PLACE_ATTRIBUTES.valeur && (!el.svg && (HTML_VOID.has(el.name) || TABLE_CHILDREN[el.name] !== void 0 || el.name === "pre") ? this.add("data-value-not-text", msgDataNoText(el.name), at2) : el.children.some((c) => c.kind === "element") && this.add("data-value-not-text", MSG_DATA_NOT_TEXT, at2));
+  }
+  rows(el, name, key5, at2, pour) {
+    isDataKey(key5) || this.add("data-key-invalid", MSG_ROWS_KEY, at2), name === POUR2 ? (pour && this.add("data-rows-nested", MSG_ROWS_NESTED, at2), isDataKey(key5) && this.rowsKeys.add(key5), !pour && isDataKey(key5) && this.containers.push({ el, key: key5, at: at2 })) : pour ? this.add("content-not-allowed", MSG_EMPTY_IN_ROW, at2) : isDataKey(key5) && this.emptyPlaces.push({ el, key: key5, at: at2 });
   }
   reserved(el, name, at2, parent) {
     if (name !== OLD_READER_ATTRIBUTE) {
@@ -1802,16 +1910,301 @@ function validateLibre(body, context) {
   return validateBody(body, context, 1);
 }
 
-var AT_TOLERANCE_SECONDS = LIMITS.clockSkewSeconds, FUTURE_TOLERANCE_SECONDS = LIMITS.clockSkewSeconds, MAX_PENDING_FUTURE = 8;
+var LIBRE_DATA_LANG = "prisme-libre-donnees", FENCE3 = "```", DATA_OPEN = FENCE3 + LIBRE_DATA_LANG, PRISME_DATA_OPEN = FENCE3 + LANG_DATA, PAGE_OPENS = [FENCE3 + LANG_LIBRE, FENCE3 + LANG_PAGE], INERT_OPEN2 = FENCE3 + INERT_LANG;
+function readLibreData(content) {
+  if (content.length > LIMITS.messageChars || content.split(/\r\n|\n|\r/).some((line) => PAGE_OPENS.includes(line))) return null;
+  let parts = asPageDialect(content).split(/(\r\n|\n|\r)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    let line = parts[i] ?? "";
+    line === PRISME_DATA_OPEN || PAGE_OPENS.includes(line) ? parts[i] = INERT_OPEN2 : line === DATA_OPEN && (parts[i] = PRISME_DATA_OPEN);
+  }
+  let { blocks, issues } = extractBlocks(parts.join(""));
+  if (issues.length > 0) return null;
+  for (let block of blocks)
+    if (block.kind === "data") return { id: block.value.id, at: block.value.at, data: block.value.data };
+  return null;
+}
+var FUTURE_TOLERANCE_SECONDS = LIMITS.clockSkewSeconds;
+function later(a, b) {
+  return a.createdAt > b.createdAt || a.createdAt === b.createdAt && a.id > b.id;
+}
+function pickLibreData(page, messages, nowSeconds) {
+  let limit = nowSeconds + FUTURE_TOLERANCE_SECONDS, believable = [], nextBelievableAt = null;
+  for (let message of messages) {
+    if (message.signer !== page.signer || message.id === page.eventId || message.createdAt < page.createdAt) continue;
+    let block = readLibreData(message.content);
+    if (!(block === null || block.id !== page.id))
+      if (message.createdAt <= limit) believable.push({ message, block });
+      else {
+        let at2 = message.createdAt - FUTURE_TOLERANCE_SECONDS;
+        (nextBelievableAt === null || at2 < nextBelievableAt) && (nextBelievableAt = at2);
+      }
+  }
+  return believable.sort((a, b) => later(a.message, b.message) ? -1 : later(b.message, a.message) ? 1 : 0), { current: believable[0] ?? null, previous: believable[1] ?? null, nextBelievableAt };
+}
+
+var DATA_CHANGED_ATTRIBUTE = "data-prisme-modifie", KINDS2 = ["valeur", "mesure", "etat"], POUR3 = "data-pour", EMPTY = "data-si-vide", HIDDEN = "hidden", NOT_IN_ROWS = ["id", EMPTY, POUR3], LINK_ATTRIBUTES = ["href", "xlink:href"], HEAD_ELEMENTS = 4, STATE = "data-etat", STYLE = "style", MEASURE = "--mesure", MEASURE_DECLARATION = /(?:^|;)[ \t\n\r\f]*--mesure[ \t\n\r\f]*:([^;]*)/g;
+function written(kind, value) {
+  if (typeof value == "number") return formatDataNumber(value);
+  if (typeof value == "boolean") return value ? "true" : "false";
+  if (typeof value == "string") return value;
+  throw new TypeError(`a ${kind} value that dataValueIssue refuses`);
+}
+var textOf = (el) => el.children.map((c) => c.kind === "text" ? c.text : "").join("");
+function startingMeasure(style) {
+  if (style === void 0) return null;
+  let last = null;
+  for (let match of style.matchAll(MEASURE_DECLARATION)) last = (match[1] ?? "").trim();
+  if (last === null || last === "") return last;
+  let n = Number(last);
+  return Number.isFinite(n) && Math.abs(n) < 1e21 ? formatDataNumber(n) : last;
+}
+function shown2(el, places, data) {
+  let out = { valeur: null, mesure: null, etat: null };
+  for (let [kind, key5] of places)
+    data.has(key5) ? out[kind] = written(kind, data.get(key5)) : kind === "valeur" ? out[kind] = textOf(el) : kind === "mesure" ? out[kind] = startingMeasure(el.attrs.get(STYLE)) : out[kind] = el.attrs.get(STATE) ?? null;
+  return out;
+}
+function withMeasure(style, measure) {
+  let declaration = `${MEASURE}:${measure}`;
+  return style === void 0 || style.trim() === "" ? declaration : /;[ \t\n\r\f]*$/.test(style) ? `${style}${declaration}` : `${style};${declaration}`;
+}
+var hasOwn = (row3, key5) => Object.prototype.hasOwnProperty.call(row3, key5), elementChildren = (el) => el.children.filter((c) => c.kind === "element"), countElements = (el) => 1 + elementChildren(el).reduce((sum, child) => sum + countElements(child), 0), escapedText = (text2) => text2.replace(/&/g, "&amp;").replace(/</g, "&lt;"), escapedValue = (value) => escapedText(value).replace(/"/g, "&#34;");
+function nodeBytes(node) {
+  if (node.kind === "text") return utf8Length(escapedText(node.text));
+  let bytes = utf8Length(`<${node.name}`);
+  for (let [name, value] of node.attrs) bytes += utf8Length(value === "" ? ` ${name}` : ` ${name}="${escapedValue(value)}"`);
+  if (!node.svg && HTML_VOID.has(node.name)) return bytes + 1;
+  if (node.svg && node.children.length === 0) return bytes + 2;
+  for (let child of node.children) bytes += nodeBytes(child);
+  return bytes + 1 + utf8Length(`</${node.name}>`);
+}
+function libreDocumentBytes(doc) {
+  let html = {
+    kind: "element",
+    name: "html",
+    svg: !1,
+    attrs: doc.htmlAttrs,
+    attrAt: new Map(),
+    at: doc.body.at,
+    children: []
+  };
+  return utf8Length("<!doctype html><head></head>") + nodeBytes(html) + doc.styles.reduce((sum, sheet) => sum + utf8Length(`<style>${sheet}</style>`), 0) + nodeBytes(doc.body);
+}
+function placeElements(body) {
+  let out = new Map(), visit = (el) => {
+    for (let key5 of new Set(placesOf(el).map(([, k]) => k))) {
+      let list = out.get(key5);
+      list === void 0 ? out.set(key5, [el]) : list.push(el);
+    }
+    if (!el.attrs.has(POUR3))
+      for (let child of elementChildren(el)) visit(child);
+  };
+  return visit(body), out;
+}
+function ownBytes(el) {
+  let bytes = 0;
+  for (let [name, value] of el.attrs) bytes += utf8Length(value === "" ? ` ${name}` : ` ${name}="${escapedValue(value)}"`);
+  for (let child of el.children) child.kind === "text" && (bytes += nodeBytes(child));
+  return bytes;
+}
+function withValues(el, values) {
+  let places = placesOf(el), now = shown2(el, places, values), attrs = new Map(el.attrs), text2 = null;
+  for (let [kind, key5] of places)
+    values.has(key5) && (kind === "valeur" ? text2 = now.valeur : kind === "mesure" ? attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), now.mesure ?? "")) : attrs.set(STATE, now.etat ?? ""));
+  return { ...el, attrs, children: text2 === null ? el.children : textChildren(el, text2) };
+}
+var packBytes = (el, context) => packCitationBytes(el, context.images) + elementChildren(el).reduce((sum, child) => sum + packBytes(child, context), 0);
+function containersOf(body) {
+  let out = [], visit = (el) => {
+    let key5 = el.attrs.get(POUR3);
+    if (key5 !== void 0) {
+      isDataKey(key5) && out.push(el);
+      return;
+    }
+    for (let child of elementChildren(el)) visit(child);
+  };
+  return visit(body), out;
+}
+function rowsForbidden(container) {
+  let forbidden = (el) => {
+    if (NOT_IN_ROWS.some((name) => el.attrs.has(name))) return !0;
+    for (let name of LINK_ATTRIBUTES) {
+      let href = el.attrs.get(name);
+      if (href !== void 0 && (href.charCodeAt(0) !== 35 || answerOf(href) !== null)) return !0;
+    }
+    return elementChildren(el).some(forbidden);
+  };
+  return elementChildren(container).some(forbidden);
+}
+function rowCell(row3, template) {
+  return (kind, key5) => {
+    let value = hasOwn(row3, key5) ? row3[key5] : void 0;
+    return value !== void 0 && dataValueIssue(template.get(key5) ?? new Set(), value) === null ? written(kind, value) : kind === "mesure" ? "0" : "";
+  };
+}
+function startingCell(row3) {
+  let shownBy = new Map(), visit = (el) => {
+    let places = placesOf(el), now = shown2(el, places, new Map());
+    for (let [kind, key5] of places) shownBy.has(`${kind} ${key5}`) || shownBy.set(`${kind} ${key5}`, now[kind]);
+    for (let child of elementChildren(el)) visit(child);
+  };
+  return row3 !== void 0 && visit(row3), (kind, key5) => shownBy.get(`${kind} ${key5}`) ?? null;
+}
+function rowIssues(key5, rows, template) {
+  let out = [];
+  return rows.forEach((row3, i) => {
+    let at2 = (name) => `${key5}[${String(i)}].${name}`;
+    for (let [name, kinds] of template) {
+      let reason = hasOwn(row3, name) ? dataValueIssue(kinds, row3[name]) : "missing-in-row";
+      reason !== null && out.push({ key: at2(name), reason, row: i });
+    }
+    for (let name of Object.keys(row3)) template.has(name) || out.push({ key: at2(name), reason: "unknown-key", row: i });
+  }), out;
+}
+function rowsWeight(containers, table, template, context, room) {
+  let bytes = 0, pack = 0;
+  for (let container of containers)
+    for (let child of container.children)
+      bytes -= nodeBytes(child), child.kind === "element" && (pack -= packBytes(child, context));
+  for (let container of containers) {
+    let first = elementChildren(container)[0];
+    if (first !== void 0)
+      for (let row3 of table) {
+        let cell = rowCell(row3, template), copy = copied(first, cell, cell);
+        if (bytes += nodeBytes(copy), pack += packBytes(copy, context), bytes > room.bytes || pack > room.pack) return { bytes, pack };
+      }
+  }
+  return { bytes, pack };
+}
+function accepted(doc, data, places, context, counted) {
+  let { keys, rows } = places, containers = containersOf(doc.body), values = new Map(), tables = new Map(), issues = new Map(), simple = [];
+  for (let [key5, value] of Object.entries(data)) {
+    if (rows.get(key5) === void 0) {
+      let reason2 = dataValueIssue(keys.get(key5) ?? new Set(), value);
+      reason2 === null ? simple.push([key5, value]) : issues.set(key5, [{ key: key5, reason: reason2 }]);
+      continue;
+    }
+    let reason = dataRowsIssue(value) ?? (containers.some((c) => c.attrs.get(POUR3) === key5 && rowsForbidden(c)) ? "rows-not-allowed" : null);
+    reason !== null ? issues.set(key5, [{ key: key5, reason }]) : tables.set(key5, value);
+  }
+  let total = HEAD_ELEMENTS + doc.styles.length + countElements(doc.body), delta = (key5, table) => containers.filter((c) => c.attrs.get(POUR3) === key5).reduce((sum, c) => {
+    let template = elementChildren(c)[0], starting = elementChildren(c).reduce((n, child) => n + countElements(child), 0);
+    return sum + table.length * (template === void 0 ? 0 : countElements(template)) - starting;
+  }, 0), bytes = tables.size === 0 && simple.length === 0 ? 0 : libreDocumentBytes(doc), pack = tables.size === 0 ? 0 : packBytes(doc.body, context);
+  if (simple.length > 0) {
+    let elementsOf2 = placeElements(doc.body);
+    for (let [key5, value] of simple) {
+      let next = new Map(values).set(key5, value), grown = (elementsOf2.get(key5) ?? []).reduce((sum, el) => sum + ownBytes(withValues(el, next)) - ownBytes(withValues(el, values)), 0);
+      bytes + grown > LIBRE_FLOOR.bytes ? issues.set(key5, [{ key: key5, reason: "too-large" }]) : (values.set(key5, value), bytes += grown);
+    }
+  }
+  let seen = new Set();
+  for (let container of containers) {
+    let key5 = container.attrs.get(POUR3) ?? "", table = tables.get(key5);
+    if (table === void 0 || seen.has(key5)) continue;
+    seen.add(key5);
+    let next = total + delta(key5, table), ignore = (reason) => {
+      tables.delete(key5), issues.set(key5, [{ key: key5, reason }]);
+    };
+    if (next > LIBRE_FLOOR.elements) {
+      ignore("too-many-elements");
+      continue;
+    }
+    let weight = rowsWeight(
+      containers.filter((c) => c.attrs.get(POUR3) === key5),
+      table,
+      rows.get(key5) ?? new Map(),
+      context,
+      { bytes: LIBRE_FLOOR.bytes - bytes, pack: LIBRE_FLOOR.packImagesBytes - pack }
+    );
+    if (bytes + weight.bytes > LIBRE_FLOOR.bytes || pack + weight.pack > LIBRE_FLOOR.packImagesBytes) {
+      ignore("too-large");
+      continue;
+    }
+    total = next, bytes += weight.bytes, pack += weight.pack;
+  }
+  let ignored = [];
+  if (counted)
+    for (let key5 of Object.keys(data)) {
+      let table = tables.get(key5);
+      table !== void 0 ? ignored.push(...rowIssues(key5, table, rows.get(key5) ?? new Map())) : ignored.push(...issues.get(key5) ?? []);
+    }
+  return { accepted: { values, tables }, ignored };
+}
+function textChildren(el, text2) {
+  return text2 === "" ? [] : [{ kind: "text", text: text2, at: el.children[0]?.at ?? el.at }];
+}
+function copied(el, now, base) {
+  let children = null;
+  el.children.forEach((child, i) => {
+    if (child.kind !== "element") return;
+    let next = copied(child, now, base);
+    next !== child && (children ??= [...el.children], children[i] = next);
+  });
+  let places = placesOf(el);
+  if (places.length === 0) return children === null ? el : { ...el, children };
+  let attrs = new Map(el.attrs), text2 = null, changed = !1;
+  for (let [kind, key5] of places) {
+    let value = now(kind, key5) ?? "";
+    value !== base(kind, key5) && (changed = !0), kind === "valeur" ? text2 = value : kind === "mesure" ? attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), value)) : attrs.set(STATE, value);
+  }
+  return changed && attrs.set(DATA_CHANGED_ATTRIBUTE, ""), { ...el, attrs, children: text2 === null ? children ?? el.children : textChildren(el, text2) };
+}
+function rowsFor(container, table, template, previous) {
+  let starting = elementChildren(container), first = starting[0];
+  return first === void 0 ? [] : table.map((row3, i) => {
+    let before = previous?.[i], base = previous === void 0 ? startingCell(starting[i]) : before === void 0 ? () => null : rowCell(before, template);
+    return copied(first, rowCell(row3, template), base);
+  });
+}
+function applied(el, context) {
+  let current2 = context.current.values, previous = context.previous.values, children = null, reverted = !1, pour = el.attrs.get(POUR3);
+  if (pour === void 0)
+    for (let i = 0; i < el.children.length; i++) {
+      let child = el.children[i];
+      if (child === void 0 || child.kind !== "element") continue;
+      let next = applied(child, context);
+      next !== child && (children ??= [...el.children], children[i] = next);
+    }
+  else {
+    let table2 = context.current.tables.get(pour);
+    table2 !== void 0 ? children = rowsFor(el, table2, context.rows.get(pour) ?? new Map(), context.previous.tables.get(pour)) : reverted = context.previous.tables.has(pour);
+  }
+  let empty = el.attrs.get(EMPTY), table = empty === void 0 ? void 0 : context.current.tables.get(empty), hide = null;
+  table !== void 0 && table.length > 0 !== el.attrs.has(HIDDEN) && (hide = table.length > 0);
+  let places = placesOf(el);
+  if (places.length === 0 && hide === null && !reverted) return children === null ? el : { ...el, children };
+  let writes = places.filter(([, key5]) => current2.has(key5)), now = shown2(el, places, current2), before = shown2(el, places, previous), changed = reverted || KINDS2.some((kind) => now[kind] !== before[kind]);
+  if (writes.length === 0 && !changed && hide === null) return children === null ? el : { ...el, children };
+  let attrs = new Map(el.attrs), text2 = null;
+  for (let [kind] of writes)
+    kind === "valeur" ? text2 = now.valeur : kind === "mesure" ? attrs.set(STYLE, withMeasure(el.attrs.get(STYLE), now.mesure ?? "")) : attrs.set(STATE, now.etat ?? "");
+  if (hide === !0 ? attrs.set(HIDDEN, "") : hide === !1 && attrs.delete(HIDDEN), changed && attrs.set(DATA_CHANGED_ATTRIBUTE, ""), text2 !== null) {
+    let node = { kind: "text", text: text2, at: el.children[0]?.at ?? el.at };
+    return { ...el, attrs, children: [node] };
+  }
+  return { ...el, attrs, children: children ?? el.children };
+}
+function applyLibreData(doc, data, previous, context) {
+  let places = dataPlaces(doc.body), current2 = accepted(doc, data, places, context, !0), before = previous === null ? { values: new Map(), tables: new Map() } : accepted(doc, previous, places, context, !1).accepted, body = applied(doc.body, { current: current2.accepted, previous: before, rows: places.rows });
+  return {
+    document: body === doc.body ? doc : { ...doc, body },
+    applied: current2.accepted.values.size + current2.accepted.tables.size,
+    ignored: current2.ignored
+  };
+}
+
+var AT_TOLERANCE_SECONDS = LIMITS.clockSkewSeconds, FUTURE_TOLERANCE_SECONDS2 = LIMITS.clockSkewSeconds, MAX_PENDING_FUTURE = 8;
 function key(channelId, signer, id) {
   return `${channelId}\0${signer}\0${id}`;
 }
-function later(a, b) {
+function later2(a, b) {
   return a.createdAt > b.createdAt || a.createdAt === b.createdAt && a.eventId > b.eventId;
 }
 function latest(entries) {
   let best;
-  for (let e of entries) (!best || later(e, best)) && (best = e);
+  for (let e of entries) (!best || later2(e, best)) && (best = e);
   return best;
 }
 function callAll(listeners, value) {
@@ -1865,7 +2258,7 @@ var ArtifactIndex = class {
     return e?.kind === "page" ? e.page : void 0;
   }
   list(channelId) {
-    return [...this.entries.values()].filter((e) => e.channelId === channelId).sort((a, b) => later(a, b) ? -1 : later(b, a) ? 1 : 0).map((e) => e.kind === "design" ? { kind: "design", ...this.state(e) } : { kind: "page", ...this.pageState(e) });
+    return [...this.entries.values()].filter((e) => e.channelId === channelId).sort((a, b) => later2(a, b) ? -1 : later2(b, a) ? 1 : 0).map((e) => e.kind === "design" ? { kind: "design", ...this.state(e) } : { kind: "page", ...this.pageState(e) });
   }
   subscribe(listener) {
     return this.listeners.add(listener), () => {
@@ -1882,12 +2275,12 @@ var ArtifactIndex = class {
   }
   ingestEntry(message, block) {
     let { header } = block.value, k = key(message.channelId, message.signer, header.id), current2 = this.entries.get(k), incoming = { createdAt: message.createdAt, eventId: message.id };
-    if (!(!current2 || header.version > current2.value.header.version || header.version === current2.value.header.version && later(incoming, current2))) return;
+    if (!(!current2 || header.version > current2.value.header.version || header.version === current2.value.header.version && later2(incoming, current2))) return;
     let base = { channelId: message.channelId, owner: message.signer, eventId: message.id, createdAt: message.createdAt };
     this.entries.set(k, block.kind === "design" ? { ...base, kind: "design", value: block.value } : { ...base, kind: "page", value: block.value }), this.notify({ channelId: message.channelId, owner: message.signer, id: header.id });
   }
   ingestData(message, value) {
-    let k = key(message.channelId, message.signer, value.id), incoming = { value, eventId: message.id, signer: message.signer, createdAt: message.createdAt }, limit = this.now() + FUTURE_TOLERANCE_SECONDS, entries = [...this.data.get(k) ?? [], incoming], best = latest(entries.filter((e) => e.createdAt <= limit)), future = entries.filter((e) => e.createdAt > limit).sort((a, b) => a.createdAt - b.createdAt).slice(0, MAX_PENDING_FUTURE), kept2 = best ? [best, ...future] : future;
+    let k = key(message.channelId, message.signer, value.id), incoming = { value, eventId: message.id, signer: message.signer, createdAt: message.createdAt }, limit = this.now() + FUTURE_TOLERANCE_SECONDS2, entries = [...this.data.get(k) ?? [], incoming], best = latest(entries.filter((e) => e.createdAt <= limit)), future = entries.filter((e) => e.createdAt > limit).sort((a, b) => a.createdAt - b.createdAt).slice(0, MAX_PENDING_FUTURE), kept2 = best ? [best, ...future] : future;
     if (!kept2.includes(incoming)) return;
     let before = this.find(message.channelId, value.id).filter((a) => this.allowedSigners(a).includes(message.signer)).map((a) => ({ a, eventId: a.data?.eventId }));
     this.data.set(k, kept2);
@@ -1908,7 +2301,7 @@ var ArtifactIndex = class {
       channelId: d.channelId,
       owner: d.owner,
       design: { value: d.value, eventId: d.eventId, createdAt: d.createdAt }
-    }, limit = this.now() + FUTURE_TOLERANCE_SECONDS, candidates = [];
+    }, limit = this.now() + FUTURE_TOLERANCE_SECONDS2, candidates = [];
     for (let signer of this.allowedSigners({ owner: d.owner, design: { value: d.value } }))
       for (let e of this.data.get(key(d.channelId, signer, id)) ?? []) e.createdAt <= limit && candidates.push(e);
     let best = latest(candidates);
@@ -2195,9 +2588,9 @@ function createAnswerStore(deps) {
     let mine = localOf(page, viewer)?.decision;
     return mine === void 0 ? void 0 : { value: mine.value, status: statusAt(mine, nowMs) };
   }
-  function refreshLockedFor(page, viewer, nowMs) {
+  function refreshLockedFor(page, viewer, nowMs, drawn) {
     let mine = localOf(page, viewer)?.refresh;
-    return mine !== void 0 && statusAt(mine, nowMs) !== "failed" && nowMs - mine.atMs < REFRESH_REOPEN_MS ? !0 : readOf(page, viewer).some((a) => a.value === REFRESH_VALUE && believed(a, nowMs) && nowMs - a.heldFromMs < REFRESH_REOPEN_MS);
+    return mine !== void 0 && mine.dataEventId === drawn && statusAt(mine, nowMs) !== "failed" && nowMs - mine.atMs < REFRESH_REOPEN_MS ? !0 : readOf(page, viewer).some((a) => a.value === REFRESH_VALUE && a.dataEventId === drawn && believed(a, nowMs) && nowMs - a.heldFromMs < REFRESH_REOPEN_MS);
   }
   function latestFor(page, viewer, nowMs) {
     let decided = decisionFor(page, viewer, nowMs);
@@ -2217,7 +2610,8 @@ function createAnswerStore(deps) {
         heldFromMs: Math.min(message.createdAt * 1e3, deps.nowMs()),
         id: marker.id,
         version: marker.version,
-        value: marker.value
+        value: marker.value,
+        dataEventId: marker.dataEventId
       };
       remember(key3(message.channelId, message.signer, marker.pageEventId), answer) && notify();
     },
@@ -2229,16 +2623,16 @@ function createAnswerStore(deps) {
       let viewer = deps.viewer();
       return viewer === void 0 ? void 0 : latestFor(page, viewer, deps.nowMs());
     },
-    refreshLocked(page, nowMs) {
+    refreshLocked(page, nowMs, drawnDataEventId) {
       let viewer = deps.viewer();
-      return viewer !== void 0 && refreshLockedFor(page, viewer, nowMs);
+      return viewer !== void 0 && refreshLockedFor(page, viewer, nowMs, drawnDataEventId);
     },
     send(page, value, dataEventId) {
       let viewer = deps.viewer();
       if (viewer === void 0) return "no-viewer";
       let nowMs = deps.nowMs(), kind = value === REFRESH_VALUE ? "refresh" : "decision";
       if (kind === "refresh") {
-        if (refreshLockedFor(page, viewer, nowMs)) return "locked";
+        if (refreshLockedFor(page, viewer, nowMs, dataEventId)) return "locked";
       } else {
         let current2 = decisionFor(page, viewer, nowMs);
         if (current2 !== void 0 && current2.status !== "failed") return "locked";
@@ -2252,9 +2646,9 @@ function createAnswerStore(deps) {
         console.error("prisme-libre: answer not sent, malformed field", e);
       }
       if (text2 === void 0 || !PUBKEY.test(page.owner))
-        return sends[kind] = { value, status: "failed", atMs: nowMs, token }, notify(), null;
+        return sends[kind] = { value, status: "failed", atMs: nowMs, token, dataEventId }, notify(), null;
       let session = deps.session();
-      if (sends[kind] = { value, status: session === void 0 ? "failed" : "sending", atMs: nowMs, token }, notify(), session === void 0) return null;
+      if (sends[kind] = { value, status: session === void 0 ? "failed" : "sending", atMs: nowMs, token, dataEventId }, notify(), session === void 0) return null;
       let message = {
         channelId: page.channelId,
         text: text2,
@@ -2271,7 +2665,8 @@ function createAnswerStore(deps) {
           heldFromMs: nowMs,
           id: page.id,
           version: page.version,
-          value
+          value,
+          dataEventId
         });
         (own || kept2) && notify();
       }, published;
@@ -2291,6 +2686,76 @@ function createAnswerStore(deps) {
     },
     subscribe(listener) {
       return listeners.add(listener), () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+}
+
+var DATA_KEPT = 16, DATA_PENDING = 8, MAX_TIMER_MS = 2147483647;
+function key4(channelId, signer, id) {
+  return `${channelId}\0${signer}\0${id}`;
+}
+function later3(a, b) {
+  return a.createdAt > b.createdAt || a.createdAt === b.createdAt && a.id > b.id;
+}
+function believableAtMs(message) {
+  return (message.createdAt - LIMITS.clockSkewSeconds) * 1e3;
+}
+function createDataStore(deps) {
+  let buckets = new Map(), seen = new Set(), listeners = new Map(), timer = null;
+  function notify(touched) {
+    for (let [listener, page] of [...listeners])
+      if (!(page !== null && !touched.has(page)))
+        try {
+          listener();
+        } catch (e) {
+          console.error("prisme-libre: data store listener failed", e);
+        }
+  }
+  function settle(bucket, nowMs) {
+    let still = [];
+    for (let message of bucket.pending) (believableAtMs(message) <= nowMs ? bucket.believable : still).push(message);
+    let moved = still.length < bucket.pending.length;
+    return bucket.pending = still, bucket.believable.sort((a, b) => later3(a, b) ? -1 : later3(b, a) ? 1 : 0), bucket.believable.length = Math.min(bucket.believable.length, DATA_KEPT), bucket.pending.sort((a, b) => later3(b, a) ? -1 : later3(a, b) ? 1 : 0), bucket.pending.length = Math.min(bucket.pending.length, DATA_PENDING), moved;
+  }
+  function arm() {
+    let atMs = null;
+    for (let bucket of buckets.values()) {
+      let first = bucket.pending[0];
+      first !== void 0 && (atMs === null || believableAtMs(first) < atMs) && (atMs = believableAtMs(first));
+    }
+    if (timer !== null && timer.atMs === atMs || (timer !== null && deps.clearTimeout(timer.handle), timer = null, atMs === null)) return;
+    timer = { handle: deps.setTimeout(ring, Math.min(MAX_TIMER_MS, Math.max(0, atMs - deps.nowMs()))), atMs };
+  }
+  function ring() {
+    timer = null;
+    let nowMs = deps.nowMs(), moved = new Set();
+    for (let [k, bucket] of buckets) settle(bucket, nowMs) && moved.add(k);
+    arm(), moved.size > 0 && notify(moved);
+  }
+  return {
+    ingest(message) {
+      if (seen.has(message.id)) return;
+      seen.add(message.id);
+      let block = readLibreData(message.content);
+      if (block === null) return;
+      let k = key4(message.channelId, message.signer, block.id), bucket = buckets.get(k) ?? { believable: [], pending: [] };
+      buckets.set(k, bucket);
+      let kept2 = {
+        id: message.id,
+        signer: message.signer,
+        createdAt: message.createdAt,
+        content: message.content
+      }, moved = settle(bucket, deps.nowMs());
+      bucket.pending.push(kept2), settle(bucket, deps.nowMs()), arm(), (moved || bucket.believable.includes(kept2) || bucket.pending.includes(kept2)) && notify( new Set([k]));
+    },
+    choice(page, nowMs) {
+      let bucket = buckets.get(key4(page.channelId, page.signer, page.id)), messages = bucket === void 0 ? [] : [...bucket.believable, ...bucket.pending];
+      return pickLibreData(page, messages, Math.floor(nowMs / 1e3));
+    },
+    subscribe(listener, page) {
+      return listeners.set(listener, page === void 0 ? null : key4(page.channelId, page.signer, page.id)), () => {
         listeners.delete(listener);
       };
     }
@@ -3481,7 +3946,26 @@ var MESSAGES = {
     "answer.failed": "R\xE9ponse \xAB {value} \xBB non envoy\xE9e : r\xE9essayez",
     "answer.signIn": "Connectez-vous \xE0 Buzz pour r\xE9pondre",
     "answer.expected": "R\xE9ponse attendue de {key}",
-    "answer.pageChanged": "La page a chang\xE9 : relisez-la"
+    "answer.pageChanged": "La page a chang\xE9 : relisez-la",
+    "data.line": "Donn\xE9es du {date}",
+    "data.changed": "{n} valeurs chang\xE9es",
+    "data.changedOne": "1 valeur chang\xE9e",
+    "data.ignored": "{n} ignor\xE9es",
+    "data.ignoredOne": "1 ignor\xE9e",
+    "data.more": "et {n} autres",
+    "data.detail": "{key} : {reason}",
+    "data.reason.unknown-key": "cl\xE9 inconnue de la page",
+    "data.reason.wrong-type": "type inattendu",
+    "data.reason.text-too-long": "texte trop long",
+    "data.reason.char-forbidden": "caract\xE8re refus\xE9",
+    "data.reason.number-out-of-range": "nombre hors borne",
+    "data.reason.too-many-rows": "trop de lignes",
+    "data.reason.too-many-elements": "trop d'\xE9l\xE9ments dans les lignes",
+    "data.reason.row-not-flat": "ligne qui n'est pas un objet simple",
+    "data.reason.row-too-many-keys": "trop de cl\xE9s dans une ligne",
+    "data.reason.missing-in-row": "cl\xE9 absente d'une ligne",
+    "data.reason.rows-not-allowed": "lignes non attendues",
+    "data.reason.too-large": "trop lourd pour la page"
   },
   en: {
     "card.kind": "Free page",
@@ -3571,11 +4055,30 @@ var MESSAGES = {
     "answer.failed": "Answer \u201C{value}\u201D not sent: try again",
     "answer.signIn": "Sign in to Buzz to answer",
     "answer.expected": "Answer expected from {key}",
-    "answer.pageChanged": "The page has changed: read it again"
+    "answer.pageChanged": "The page has changed: read it again",
+    "data.line": "Data of {date}",
+    "data.changed": "{n} values changed",
+    "data.changedOne": "1 value changed",
+    "data.ignored": "{n} not applied",
+    "data.ignoredOne": "1 not applied",
+    "data.more": "and {n} others",
+    "data.detail": "{key}: {reason}",
+    "data.reason.unknown-key": "key unknown to the page",
+    "data.reason.wrong-type": "unexpected type",
+    "data.reason.text-too-long": "text too long",
+    "data.reason.char-forbidden": "refused character",
+    "data.reason.number-out-of-range": "number out of range",
+    "data.reason.too-many-rows": "too many rows",
+    "data.reason.too-many-elements": "too many elements in the rows",
+    "data.reason.row-not-flat": "row that is not a plain object",
+    "data.reason.row-too-many-keys": "too many keys in a row",
+    "data.reason.missing-in-row": "key missing from a row",
+    "data.reason.rows-not-allowed": "rows not expected",
+    "data.reason.too-large": "too heavy for the page"
   }
 };
-function t(locale, key4, values) {
-  let text2 = MESSAGES[locale][key4];
+function t(locale, key5, values) {
+  let text2 = MESSAGES[locale][key5];
   return values ? text2.replace(/\{(\w+)\}/g, (all, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : all) : text2;
 }
 
@@ -3740,20 +4243,20 @@ function splitTop(value, sep) {
     ch === "(" && depth++, ch === ")" && depth--, depth === 0 && (sep === " " ? /\s/.test(ch) : ch === sep) ? ((sep === "," || part !== "") && out.push(part.trim()), part = "") : part += ch;
   return (sep === "," || part !== "") && out.push(part.trim()), out;
 }
-var lengthRule = (units, min, max, shown3) => (value) => {
+var lengthRule = (units, min, max, shown4) => (value) => {
   let px = lengthPx(value, units);
-  return px !== null && px >= min && px <= max ? null : `a length from ${shown3} (${units.join(", ")})`;
+  return px !== null && px >= min && px <= max ? null : `a length from ${shown4} (${units.join(", ")})`;
 }, TRACKING = lengthRule(["em", "rem", "px"], -1.6, 3.2, "-0.1em to 0.2em"), SHADOW_BLUR = { units: ["px"], min: 0, max: 48, shown: "0 to 48px" }, SHADOW_SHIFT = { units: ["px"], min: -24, max: 24, shown: "-24px to 24px" }, SHADOW_PARTS_MAX = 4;
 function shadowFault(value) {
-  let shown3 = `1 to ${SHADOW_PARTS_MAX} shadows \xAB x y blur spread colour \xBB, x and y and spread from ${SHADOW_SHIFT.shown}, blur from ${SHADOW_BLUR.shown}, a measurable colour (alpha allowed)`, parts = splitTop(value, ",");
-  if (parts.length < 1 || parts.length > SHADOW_PARTS_MAX) return shown3;
+  let shown4 = `1 to ${SHADOW_PARTS_MAX} shadows \xAB x y blur spread colour \xBB, x and y and spread from ${SHADOW_SHIFT.shown}, blur from ${SHADOW_BLUR.shown}, a measurable colour (alpha allowed)`, parts = splitTop(value, ",");
+  if (parts.length < 1 || parts.length > SHADOW_PARTS_MAX) return shown4;
   for (let part of parts) {
     let [x = "", y = "", blur = "", spread = "", colour = "", ...rest] = splitTop(part, " "), within = (v, r) => {
       let px = lengthPx(v, r.units);
       return px !== null && px >= r.min && px <= r.max;
     };
     if (rest.length > 0 || !within(x, SHADOW_SHIFT) || !within(y, SHADOW_SHIFT) || !within(blur, SHADOW_BLUR) || !within(spread, SHADOW_SHIFT) || !isShadowColour(colour))
-      return shown3;
+      return shown4;
   }
   return null;
 }
@@ -3792,7 +4295,7 @@ var RESERVED_KEYS = [
 function declaredTokens(css) {
   let out = { light: new Map(), dark: new Map() };
   for (let [, selector = "", body = ""] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-    let key4 = selector.trim().replace(/\s+/g, " "), map = key4 === ":root" ? out.light : key4 === ':root[data-theme="dark"]' ? out.dark : void 0;
+    let key5 = selector.trim().replace(/\s+/g, " "), map = key5 === ":root" ? out.light : key5 === ':root[data-theme="dark"]' ? out.dark : void 0;
     if (map !== void 0)
       for (let decl of body.split(";")) {
         let m = /^\s*--([A-Za-z0-9_-]+)\s*:([\s\S]*)$/.exec(decl);
@@ -3838,9 +4341,9 @@ function readDeclarations(lines, where) {
 }
 function readShape(code) {
   let bad = (message) => ({ code: "theme-block-invalid", message }), lines = code.split(`
-`), head = (i, key4) => {
+`), head = (i, key5) => {
     let line = lines[i] ?? "";
-    return line.startsWith(`${key4} `) ? line.slice(key4.length + 1) : null;
+    return line.startsWith(`${key5} `) ? line.slice(key5.length + 1) : null;
   }, name = head(0, "@nom"), label = head(1, "@libelle"), version2 = head(2, "@v");
   if (name === null || label === null || version2 === null) return bad("the block starts with the lines @nom, @libelle and @v, in this order");
   let pour = head(3, "@pour"), at2 = pour === null ? 3 : 4;
@@ -3989,14 +4492,14 @@ function installGalleryOpen(deps) {
       let verdict = readThemeBlock(blockCode(code), base);
       return verdict.ok && verdict.theme.for === viewer;
     }))) return;
-    let key4 = `${message.channelId}\0${message.signer}`, last = lastBySigner.get(key4);
+    let key5 = `${message.channelId}\0${message.signer}`, last = lastBySigner.get(key5);
     if (last !== void 0 && t2 - last < MIN_INTERVAL_SECONDS2) return;
     let opens = (byChannel.get(message.channelId) ?? []).filter((at2) => t2 - at2 < MIN_INTERVAL_SECONDS2);
     if (opens.length >= MAX_OPENS_PER_CHANNEL2) {
       byChannel.set(message.channelId, opens);
       return;
     }
-    byChannel.set(message.channelId, [...opens, t2]), lastBySigner.set(key4, t2);
+    byChannel.set(message.channelId, [...opens, t2]), lastBySigner.set(key5, t2);
     try {
       requestOpen({ target: GALLERY_TARGET, channelId: message.channelId });
     } catch (error) {
@@ -4062,18 +4565,18 @@ function storage() {
     return null;
   }
 }
-function readKey(key4) {
+function readKey(key5) {
   try {
     let store = storage();
-    return store === null ? void 0 : store.getItem(key4);
+    return store === null ? void 0 : store.getItem(key5);
   } catch {
     return;
   }
 }
-function writeKey(key4, value) {
+function writeKey(key5, value) {
   try {
     let store = storage();
-    return store === null ? !1 : (store.setItem(key4, value), !0);
+    return store === null ? !1 : (store.setItem(key5, value), !0);
   } catch {
     return !1;
   }
@@ -4160,8 +4663,8 @@ function createThemeStore(delivered, base) {
         entries.push(theme2.block);
       } else
         entries[entries.findIndex((e) => e === same.entry)] = theme2.block;
-      let written = save(entries);
-      return tell(), written ? same === void 0 ? "added" : "replaced" : JSON.stringify({ v: READER_THEMES_VERSION, themes: entries }).length > READER_THEMES_CHARS ? "full" : "unavailable";
+      let written2 = save(entries);
+      return tell(), written2 ? same === void 0 ? "added" : "replaced" : JSON.stringify({ v: READER_THEMES_VERSION, themes: entries }).length > READER_THEMES_CHARS ? "full" : "unavailable";
     },
     remove(name) {
       refresh();
@@ -4199,11 +4702,11 @@ function libreVerdict(body, context) {
   if (!isFixed(context) || body.length > LIBRE_FLOOR.bytes) return validateLibre(body, context);
   let id = contextIds.get(context);
   id === void 0 && (id = nextContextId++, contextIds.set(context, id));
-  let key4 = `${id}\0${body}`, hit = kept.get(key4);
+  let key5 = `${id}\0${body}`, hit = kept.get(key5);
   if (hit !== void 0)
-    return kept.delete(key4), kept.set(key4, hit), hit;
+    return kept.delete(key5), kept.set(key5, hit), hit;
   let verdict = frozen(validateLibre(body, context));
-  kept.set(key4, verdict);
+  kept.set(key5, verdict);
   for (let oldest of kept.keys()) {
     if (kept.size <= LIBRE_VERDICT_CACHE) break;
     kept.delete(oldest);
@@ -4307,18 +4810,18 @@ function cardState(code, context) {
 }
 function createLibreCard(locale, context, linkHint = () => !0) {
   return function({ code }) {
-    let lang = locale(), { header, refusals } = useMemo(() => cardState(code, context), [code]), accepted = header !== void 0 && refusals === 0, [stale, setStale] = useState(null);
+    let lang = locale(), { header, refusals } = useMemo(() => cardState(code, context), [code]), accepted2 = header !== void 0 && refusals === 0, [stale, setStale] = useState(null);
     useEffect(() => {
-      if (accepted) return;
+      if (accepted2) return;
       let timer = setTimeout(() => {
         setStale(code);
       }, INVALID_AFTER_MS);
       return () => {
         clearTimeout(timer);
       };
-    }, [code, accepted]);
+    }, [code, accepted2]);
     let kind = createElement("span", { style: kindStyle }, t(lang, "card.kind")), row3 = { display: "flex", gap: 8, alignItems: "baseline", minWidth: 0 };
-    return accepted ? createElement(
+    return accepted2 ? createElement(
       "div",
       { style: libreCardStyle },
       createElement(
@@ -4380,6 +4883,8 @@ function answerDocument(doc, view) {
   return { ...doc, body: { ...inner, attrs: withAttribute(inner, ANSWERED_ATTRIBUTE, answered) } };
 }
 
+var DATA_SHEET = "@keyframes prisme-modifie{from{outline:2px solid currentColor;outline-offset:2px}to{outline:2px solid transparent;outline-offset:2px}}:where([data-prisme-modifie]){animation:prisme-modifie 1.6s ease-out 1}@media (prefers-reduced-motion:reduce){:where([data-prisme-modifie]){animation:none}}";
+
 var FRAME_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:", FrameDocumentError = class extends Error {
   code;
   constructor(code, message) {
@@ -4430,8 +4935,8 @@ var Writer = class {
     for (let [attr, value] of el.attrs) {
       if (!(el.svg ? SVG_ATTRIBUTE_NAME : HTML_ATTRIBUTE_NAME).test(attr) || attr.toLowerCase().startsWith("on"))
         throw invalid(`the attribute ${JSON.stringify(attr)}`);
-      let written = !el.svg && el.name === "img" && attr === "src" && value.startsWith(PACK4) ? this.packImage(value.slice(PACK4.length)) : value;
-      this.out.push(` ${attr}="${escaped(written)}"`);
+      let written2 = !el.svg && el.name === "img" && attr === "src" && value.startsWith(PACK4) ? this.packImage(value.slice(PACK4.length)) : value;
+      this.out.push(` ${attr}="${escaped(written2)}"`);
     }
     this.out.push(">");
   }
@@ -4456,7 +4961,7 @@ function buildFrameDocument(doc, design, scheme, options) {
   }
   writer.push(` data-theme="${scheme}"><head>${HEAD_START}<style>:root{color-scheme:${scheme}}</style>`), writer.push(styleSheet(design.tokens));
   for (let sheet of doc.styles) writer.push(styleSheet(sheet));
-  return options?.answerSheet === !0 && writer.push(styleSheet(ANSWER_SHEET)), writer.push("</head>"), writer.open(body), writer.children(body, 1), writer.push("</body></html>"), writer.text();
+  return options?.answerSheet === !0 && writer.push(styleSheet(ANSWER_SHEET)), options?.dataSheet === !0 && writer.push(styleSheet(DATA_SHEET)), writer.push("</head>"), writer.open(body), writer.children(body, 1), writer.push("</body></html>"), writer.text();
 }
 
 function siteOf(link) {
@@ -4466,13 +4971,13 @@ var LINK_TEXT_MAX = 80, ELLIPSIS = "\u2026";
 function isBlank2(u) {
   return u === 32 || u === 9 || u === 10 || u === 12 || u === 13 || u === 160 || u === 173 || u === 1564 || u === 5760 || u === 6158 || u >= 8192 && u <= 8207 || u >= 8232 && u <= 8239 || u === 8287 || u >= 8288 && u <= 8297 || u === 10240 || u === 12288 || u === 65279;
 }
-function textOf(el) {
+function textOf2(el) {
   let text2 = "";
   for (let child of el.children)
-    child.kind === "text" ? text2 += child.text : child.svg && (child.name === "title" || child.name === "desc") || (text2 += textOf(child));
+    child.kind === "text" ? text2 += child.text : child.svg && (child.name === "title" || child.name === "desc") || (text2 += textOf2(child));
   return text2;
 }
-function shown2(raw) {
+function shown3(raw) {
   let text2 = "", blank = !1;
   for (let i = 0; i < raw.length; i++) {
     let u = raw.charCodeAt(i);
@@ -4494,7 +4999,7 @@ function pageLinks(body, rule) {
       if (verdict.ok && verdict.kind === "external")
         if (seen.add(href), links.length < LIBRE_FLOOR.linksListed) {
           let port = verdict.port === 443 ? null : verdict.port, link = { url: href, host: verdict.host, port, text: "" };
-          links.push({ ...link, text: shown2(textOf(el)) || siteOf(link) });
+          links.push({ ...link, text: shown3(textOf2(el)) || siteOf(link) });
         } else
           more++;
     }
@@ -4606,8 +5111,8 @@ function sameZones(a, b) {
     return other !== void 0 && sameTarget(zone, other) && zone.site === other.site && zone.left === other.left && zone.top === other.top && zone.width === other.width && zone.height === other.height;
   });
 }
-function keepShown(shown3, zones) {
-  return shown3 !== null && zones.some((zone) => sameTarget(zone, shown3)) ? shown3 : null;
+function keepShown(shown4, zones) {
+  return shown4 !== null && zones.some((zone) => sameTarget(zone, shown4)) ? shown4 : null;
 }
 function frameViewSurface(frame) {
   let root = frame.contentDocument?.documentElement;
@@ -4622,8 +5127,8 @@ function openAnswerZones(zones, slots, anchors) {
 function answerZonesUnderCap(links, answers, surface) {
   return answers.length > 0 && areaOf(links) + areaOf(answers) <= ZONES_SHARE_MAX * surface ? answers : NO_ZONES;
 }
-function clickAllowed(frame, zone, shown3, point, now) {
-  if (frame === null || shown3 === null || !sameTarget(shown3, zone) || !(now - shown3.since >= LABEL_DWELL_MS)) return !1;
+function clickAllowed(frame, zone, shown4, point, now) {
+  if (frame === null || shown4 === null || !sameTarget(shown4, zone) || !(now - shown4.since >= LABEL_DWELL_MS)) return !1;
   let doc = frame.contentDocument;
   if (doc === null || zone.anchor.ownerDocument !== doc || zone.anchor.getAttribute("href") !== zone.url || typeof doc.elementFromPoint != "function") return !1;
   let box = frame.getBoundingClientRect(), hit = doc.elementFromPoint(point.clientX - box.left - frame.clientLeft, point.clientY - box.top - frame.clientTop);
@@ -4662,10 +5167,11 @@ function cutStart(site, max = HOST_SHOWN_MAX) {
   let chars = [...site];
   return chars.length <= max ? site : `\u2026${chars.slice(chars.length - (max - 1)).join("")}`;
 }
-function LinkBand({ shown: shown3, label }) {
+function LinkBand({ shown: shown4, label, hidden = !1 }) {
   return createElement(
     "div",
-    { "aria-hidden": "true", style: {
+    { "aria-hidden": "true", "data-band": "", style: {
+      ...hidden ? { visibility: "hidden" } : {},
       position: "sticky",
       top: 0,
       zIndex: 2,
@@ -4683,10 +5189,10 @@ function LinkBand({ shown: shown3, label }) {
       color: theme.text,
       backgroundColor: theme.surface
     } },
-    shown3 === null ? null : createElement(
+    shown4 === null ? null : createElement(
       "span",
       { style: { flexShrink: 0, marginRight: "auto", unicodeBidi: "isolate" } },
-      label(cutStart(shown3.site))
+      label(cutStart(shown4.site))
     )
   );
 }
@@ -4809,8 +5315,8 @@ function AnswerLayer({ zones, inset, onPoint, onLeave, allow, onAnswer }) {
 }
 
 var FRAME_SANDBOX = "allow-same-origin", FRAME_BORDER = 1, BORDER_COLOR = theme.textSubtle, NO_LINKS = [], NO_ANSWERS = [];
-function showsAnswer(shown3) {
-  return shown3 !== null && isAnswerHref(shown3.url);
+function showsAnswer(shown4) {
+  return shown4 !== null && isAnswerHref(shown4.url);
 }
 function answersKey(answers) {
   return JSON.stringify(answers.map((slot) => [slot.value, slot.open]));
@@ -4847,9 +5353,19 @@ function attachFrame(frame, deps) {
   };
 }
 function ClosedFrame(props) {
-  let { html, title, fonts, links = NO_LINKS, linkLabel, answers = NO_ANSWERS, answerLabel, onAnswer } = props, ref = useRef(null), witnessRef = useRef(null), tracker = useRef(null), tracked = useRef(null), [zones, setZones] = useState(NO_ZONES), answerTracker = useRef(null), answersTracked = useRef(null), [answerZones, setAnswerZones] = useState(NO_ZONES), measured = useRef(
+  let {
+    html,
+    title,
+    fonts,
+    links = NO_LINKS,
+    linkLabel,
+    answers = NO_ANSWERS,
+    answerLabel,
+    onAnswer,
+    keepBand = !1
+  } = props, ref = useRef(null), witnessRef = useRef(null), tracker = useRef(null), tracked = useRef(null), [zones, setZones] = useState(NO_ZONES), answerTracker = useRef(null), answersTracked = useRef(null), [answerZones, setAnswerZones] = useState(NO_ZONES), measured = useRef(
     { links: NO_ZONES, answers: NO_ZONES, surface: 0 }
-  ), [shown3, setShown] = useState(null), active = onAnswer === void 0 ? NO_ANSWERS : answers, key4 = answersKey(active), slots = useMemo(() => active.map(({ value, open }) => ({ value, open })), [key4]), settle = (frame) => {
+  ), [shown4, setShown] = useState(null), active = onAnswer === void 0 ? NO_ANSWERS : answers, key5 = answersKey(active), slots = useMemo(() => active.map(({ value, open }) => ({ value, open })), [key5]), settle = (frame) => {
     let m = measured.current;
     m.surface = frameViewSurface(frame);
     let posed = answerZonesUnderCap(m.links, m.answers, m.surface);
@@ -4894,11 +5410,11 @@ function ClosedFrame(props) {
       tracker.current?.refresh(), answerTracker.current?.refresh(), settle(frame);
     } });
   }, [html]);
-  let label = (site) => showsAnswer(shown3) ? (answerLabel ?? ((value) => value))(site) : (linkLabel ?? ((host) => host))(site), allow = (zone, event) => clickAllowed(ref.current, zone, shown3, event, Date.now());
+  let label = (site) => showsAnswer(shown4) ? (answerLabel ?? ((value) => value))(site) : (linkLabel ?? ((host) => host))(site), allow = (zone, event) => clickAllowed(ref.current, zone, shown4, event, Date.now()), banded = pairable(links) || slots.length > 0;
   return createElement(
     "div",
     null,
-    pairable(links) || slots.length > 0 ? createElement(LinkBand, { shown: shown3, label }) : null,
+    banded || keepBand ? createElement(LinkBand, { shown: shown4, label, hidden: !banded }) : null,
     createElement(
       "div",
       { style: { position: "relative" } },
@@ -4942,8 +5458,8 @@ function ClosedFrame(props) {
   );
 }
 
-function shortKey(key4) {
-  return key4.length <= 12 ? key4 : `${key4.slice(0, 8)}\u2026${key4.slice(-4)}`;
+function shortKey(key5) {
+  return key5.length <= 12 ? key5 : `${key5.slice(0, 8)}\u2026${key5.slice(-4)}`;
 }
 function formatDate(seconds, locale, now) {
   if (!Number.isFinite(seconds) || seconds > now + LIMITS.clockSkewSeconds) return;
@@ -4951,6 +5467,15 @@ function formatDate(seconds, locale, now) {
   if (!Number.isNaN(date.getTime()))
     try {
       return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(date);
+    } catch {
+      return;
+    }
+}
+function formatDataDate(at2, createdAt, locale) {
+  let seconds = Math.min(at2, createdAt + LIMITS.clockSkewSeconds), date = new Date(seconds * 1e3);
+  if (!(!Number.isFinite(seconds) || Number.isNaN(date.getTime())))
+    try {
+      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(date);
     } catch {
       return;
     }
@@ -5067,9 +5592,9 @@ function createThemesCard(locale) {
   };
 }
 
-var PANEL_ID = "prisme-libre", MAX_PAGES2 = 10, NO_DESIGN = { tokens: "", fonts: [], images: [] }, NO_TARGETS = [], NO_VALUES = [], ANSWER_RECHECK_MS = 1e3, subtle = { ...subtleStyle, fontSize: 12 };
-function draw(doc, design, scheme, answerSheet = !1) {
-  let options = answerSheet ? { answerSheet: !0 } : void 0;
+var PANEL_ID = "prisme-libre", MAX_PAGES2 = 10, NO_DESIGN = { tokens: "", fonts: [], images: [] }, NO_TARGETS = [], NO_VALUES = [], ANSWER_RECHECK_MS = 1e3, DATA_REDRAW_MS = 1e3, DATA_DETAILS_MAX = 20, DATA_LINE_HEIGHT = 18, LINE_GAP = 4, ABOVE_FRAME_HEIGHT = 2 * (DATA_LINE_HEIGHT + LINE_GAP), subtle = { ...subtleStyle, fontSize: 12 };
+function draw(doc, design, scheme, sheets) {
+  let options = sheets.answerSheet || sheets.dataSheet ? sheets : void 0;
   try {
     if (design !== null)
       try {
@@ -5132,14 +5657,107 @@ function useRecheck(pending) {
     };
   }, [pending]);
 }
+var pickId = (pick) => pick?.message.id ?? null;
+function useDataDrawing(store, page) {
+  let [drawing, setDrawing] = useState(() => ({ choice: store?.choice(page, Date.now()) ?? null, drawnAt: Date.now() })), shown4 = useRef(drawing);
+  return shown4.current = drawing, useEffect(() => {
+    if (store === void 0) return;
+    let timer = null, lastMs = (shown4.current.choice?.current ?? null) !== null ? shown4.current.drawnAt : null, redraw = () => {
+      timer = null;
+      let nowMs = Date.now(), choice = store.choice(page, nowMs), before = shown4.current.choice;
+      pickId(choice.current) === pickId(before?.current ?? null) && pickId(choice.previous) === pickId(before?.previous ?? null) || (choice.current !== null && (lastMs = nowMs), setDrawing({ choice, drawnAt: nowMs }));
+    }, wake = () => {
+      if (timer !== null) return;
+      let wait = lastMs === null ? 0 : lastMs + DATA_REDRAW_MS - Date.now();
+      wait <= 0 ? redraw() : timer = setTimeout(redraw, wait);
+    }, unsubscribe = store.subscribe(wake, page);
+    return redraw(), () => {
+      unsubscribe(), timer !== null && clearTimeout(timer);
+    };
+  }, [store, page]), drawing;
+}
+var reasonKey = (reason) => `data.reason.${reason}`;
+function DataLine({ applied: applied2, at: at2, createdAt, lang }) {
+  let separator = t(lang, "panel.separator"), n = applied2.applied, m = applied2.ignored.length, text2 = [
+    t(lang, "data.line", { date: formatDataDate(at2, createdAt, lang) ?? t(lang, "value.missing") }),
+    n === 1 ? t(lang, "data.changedOne") : t(lang, "data.changed", { n }),
+    ...m === 0 ? [] : [m === 1 ? t(lang, "data.ignoredOne") : t(lang, "data.ignored", { n: m })]
+  ].join(separator), oneLine = {
+    display: "block",
+    width: "100%",
+    lineHeight: `${String(DATA_LINE_HEIGHT)}px`,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis"
+  }, [open, setOpen] = useState(!1), listId = useId();
+  if (m === 0)
+    return createElement(
+      "div",
+      { role: "status", "data-data-status": "", style: subtle },
+      createElement("span", { "data-data-text": "", title: text2, style: oneLine }, text2)
+    );
+  let shownItems = applied2.ignored.slice(0, DATA_DETAILS_MAX);
+  return createElement(
+    "div",
+    { role: "status", "data-data-status": "", style: subtle },
+    createElement("button", {
+      type: "button",
+      "aria-expanded": open,
+      "aria-controls": listId,
+      "data-data-text": "",
+      title: text2,
+      onClick: () => {
+        setOpen((o) => !o);
+      },
+      style: {
+        ...oneLine,
+        font: "inherit",
+        color: "inherit",
+        background: "none",
+        border: 0,
+        padding: 0,
+        cursor: "pointer",
+        textAlign: "left"
+      }
+    }, text2),
+    createElement(
+      "ul",
+      { id: listId, hidden: !open, style: {
+        position: "absolute",
+        top: "100%",
+        left: 0,
+        right: 0,
+        zIndex: 2,
+        margin: "4px 0 0",
+        padding: "6px 8px 6px 24px",
+        maxHeight: 240,
+        overflowY: "auto",
+        backgroundColor: theme.surface,
+        borderWidth: 1,
+        borderStyle: "solid",
+        borderColor: theme.border,
+        borderRadius: theme.radius
+      } },
+      shownItems.map((item, i) => createElement(
+        "li",
+        { key: i, style: messageTextStyle },
+        t(lang, "data.detail", { key: item.key, reason: t(lang, reasonKey(item.reason)) })
+      )),
+      m > DATA_DETAILS_MAX ? createElement("li", { key: "more" }, t(lang, "data.more", { n: m - DATA_DETAILS_MAX })) : null
+    )
+  );
+}
+function isLivePage(places) {
+  return places.keys.size > 0 || places.rows.size > 0;
+}
 function answerView(o) {
-  let { values, answers, page, viewer, expected, lang } = o;
+  let { values, answers, page, viewer, expected, lang, drawnData } = o;
   if (answers === void 0 || values.length === 0) return { slots: void 0, line: null, pending: !1, answered: null };
   if (viewer === void 0) return { slots: void 0, line: t(lang, "answer.signIn"), pending: !0, answered: null };
   let decision = answers.decision(page), answered = decision !== void 0 && decision.status !== "failed" ? decision.value : null;
   if (expected !== void 0 && expected.toLowerCase() !== viewer.toLowerCase())
     return { slots: void 0, line: t(lang, "answer.expected", { key: shortKey(expected) }), pending: !1, answered };
-  let latest2 = answers.latest(page), refreshLocked = answers.refreshLocked(page, Date.now()), slots = values.map((value) => ({ value, open: value === REFRESH_VALUE ? !refreshLocked : answered === null })), line = null;
+  let latest2 = answers.latest(page), refreshLocked = answers.refreshLocked(page, Date.now(), drawnData), slots = values.map((value) => ({ value, open: value === REFRESH_VALUE ? !refreshLocked : answered === null })), line = null;
   latest2?.status === "sending" ? line = t(lang, "answer.sending", { value: latest2.value }) : latest2?.status === "sent" ? line = t(lang, "answer.sent", { value: latest2.value, version: page.version }) : latest2?.status === "failed" && (line = t(lang, "answer.failed", { value: latest2.value }));
   let pending = refreshLocked || decision?.status === "sending" || latest2?.status === "sending";
   return { slots: slots.some((slot) => slot.open) ? slots : void 0, line, pending, answered };
@@ -5152,11 +5770,11 @@ function useTheme(themes) {
 }
 function ThemeSelect({ themes, current: current2, lang, openGallery }) {
   if (themes === void 0) return null;
-  let list = themes.list(), group = (origin, key4) => {
+  let list = themes.list(), group = (origin, key5) => {
     let items = list.filter((item) => item.origin === origin);
     return items.length === 0 ? null : createElement(
       "optgroup",
-      { key: origin, label: t(lang, key4) },
+      { key: origin, label: t(lang, key5) },
       items.map((item) => createElement("option", { key: item.name, value: item.name }, item.label))
     );
   };
@@ -5190,7 +5808,7 @@ function ThemeSelect({ themes, current: current2, lang, openGallery }) {
   );
 }
 function LibrePageView(props) {
-  let { entry, lang, now, shared, openFailed, design, context, themes, base, openGallery, answers, viewer } = props, { owner, page } = entry, { header, body, bodyLine } = page.value, root = useRef(null), [scheme, setScheme] = useState(null);
+  let { entry, lang, now, shared, openFailed, design, context, themes, base, openGallery, answers, viewer, data } = props, { owner, page } = entry, { header, body, bodyLine } = page.value, root = useRef(null), [scheme, setScheme] = useState(null);
   useLayoutEffect(() => {
     let el = root.current, view2 = el?.ownerDocument.defaultView, prefersDark = typeof view2?.matchMedia == "function" && view2.matchMedia("(prefers-color-scheme: dark)").matches;
     setScheme(schemeOf(el && view2 ? view2.getComputedStyle(el).backgroundColor : "", prefersDark ? "dark" : "light"));
@@ -5206,17 +5824,30 @@ function LibrePageView(props) {
     id: entry.id,
     version: header.version,
     eventId: page.eventId
-  }), [entry.channelId, owner, entry.id, header.version, page.eventId]), view = answerView({ values, answers, page: answerPage, viewer: viewer(), expected: header.for, lang });
+  }), [entry.channelId, owner, entry.id, header.version, page.eventId]), dataPage = useMemo(() => ({
+    channelId: entry.channelId,
+    signer: owner,
+    id: entry.id,
+    eventId: page.eventId,
+    createdAt: page.createdAt
+  }), [entry.channelId, owner, entry.id, page.eventId, page.createdAt]), live = useMemo(
+    () => data !== void 0 && verdict.ok && isLivePage(dataPlaces(verdict.document.body)),
+    [data, verdict]
+  ), dataDrawing = useDataDrawing(live ? data : void 0, dataPage), dataCurrent = dataDrawing.choice?.current ?? null, dataPrevious = dataDrawing.choice?.previous ?? null, drawnData = pickId(dataCurrent), dataApplied = useMemo(
+    () => verdict.ok && dataCurrent !== null ? applyLibreData(verdict.document, dataCurrent.block.data, dataPrevious?.block.data ?? null, context) : null,
+    [verdict, drawnData, pickId(dataPrevious), context]
+  ), view = answerView({ values, answers, page: answerPage, viewer: viewer(), expected: header.for, lang, drawnData });
   useRecheck(view.pending);
-  let answered = view.answered, current2 = useTheme(themes), reader = themes?.reader(), drawing = useMemo(
-    () => verdict.ok && scheme !== null ? draw(
-      withAnswers ? answerDocument(verdict.document, { answered }) : verdict.document,
+  let answered = view.answered, current2 = useTheme(themes), reader = themes?.reader(), drawing = useMemo(() => {
+    if (!verdict.ok || scheme === null) return null;
+    let doc = dataApplied?.document ?? verdict.document;
+    return draw(
+      withAnswers ? answerDocument(doc, { answered }) : doc,
       design !== null && current2 !== void 0 ? designOf(design, base ?? null, themes, current2) : design,
       scheme,
-      withAnswers
-    ) : null,
-    [verdict, design, scheme, current2, base, themes, reader, withAnswers, answered]
-  ), links = useMemo(() => verdict.ok ? pageLinks(verdict.document.body, context.links) : null, [verdict, context]), targets = useMemo(
+      { answerSheet: withAnswers, dataSheet: dataApplied !== null }
+    );
+  }, [verdict, design, scheme, current2, base, themes, reader, withAnswers, answered, dataApplied]), links = useMemo(() => verdict.ok ? pageLinks(verdict.document.body, context.links) : null, [verdict, context]), targets = useMemo(
     () => verdict.ok ? acceptedLinks(verdict.document.body, context.links) : NO_TARGETS,
     [verdict, context]
   ), date = formatDate(page.createdAt, lang, now) ?? t(lang, "value.missing"), separator = t(lang, "panel.separator"), designShown = drawing?.ok === !0 ? drawing.design : design !== null, listed = drawing?.ok === !0 && links !== null ? links.links.length + links.more : 0, head = createElement(
@@ -5242,17 +5873,48 @@ function LibrePageView(props) {
     if (drawing !== null && !drawing.ok)
       content = createElement("div", { role: "alert", style: alertStyle }, t(lang, "panel.frameFailed", { code: drawing.code }));
     else if (drawing !== null) {
-      let line = view.line ?? (withAnswers && props.pageChanged ? t(lang, "answer.pageChanged") : null), slots = view.slots;
+      let line = view.line ?? (withAnswers && props.pageChanged ? t(lang, "answer.pageChanged") : null), slots = view.slots, status = live ? createElement("div", {
+        role: "status",
+        "data-answer-status": "",
+        ...line === null ? { "aria-hidden": "true" } : {},
+        title: line ?? void 0,
+        style: {
+          ...subtle,
+          ...line === null ? { visibility: "hidden" } : {},
+          height: DATA_LINE_HEIGHT,
+          lineHeight: `${String(DATA_LINE_HEIGHT)}px`,
+          margin: `0 0 ${String(LINE_GAP)}px`,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis"
+        }
+      }, line) : line === null ? null : createElement("div", { role: "status", "data-answer-status": "", style: { ...subtle, margin: "0 0 4px" } }, line);
       content = createElement(
         "div",
         null,
-        line === null ? null : createElement(
+        live ? createElement(
           "div",
-          { role: "status", "data-answer-status": "", style: { ...subtle, margin: "0 0 4px" } },
-          line
-        ),
+          { "data-above-frame": "", style: { height: ABOVE_FRAME_HEIGHT, overflow: "visible" } },
+          status,
+          createElement(
+            "div",
+            { "data-data-slot": "", style: {
+              position: "relative",
+              overflow: "visible",
+              height: DATA_LINE_HEIGHT,
+              margin: `0 0 ${String(LINE_GAP)}px`
+            } },
+            dataApplied === null || dataCurrent === null ? null : createElement(DataLine, {
+              applied: dataApplied,
+              at: dataCurrent.block.at,
+              createdAt: dataCurrent.message.createdAt,
+              lang
+            })
+          )
+        ) : status,
         createElement("div", { style: { ...subtle, fontWeight: 600, margin: "0 0 4px" } }, t(lang, "panel.frameAbove")),
         createElement(ClosedFrame, {
+          keepBand: live,
           html: drawing.html,
           title: t(lang, "frame.title", { title: header.title }),
           fonts: drawing.fonts,
@@ -5262,7 +5924,7 @@ function LibrePageView(props) {
             answers: slots,
             answerLabel: (value) => t(lang, "answer.band", { value, key: shortKey(owner) }),
             onAnswer: (value) => {
-              props.onAnswer(entry, value);
+              props.onAnswer(entry, value, live ? drawnData : void 0);
             }
           }
         })
@@ -5307,8 +5969,8 @@ function createPanelComponent(deps) {
     let autoOpened = mark.current.auto, searchDone = search?.key === searchKey && (!autoOpened || search.owners !== void 0);
     useEffect(() => {
       if (channelId === void 0 || id === void 0) return;
-      let mounted = !0, key4 = `${channelId}\0${id}\0${signer ?? ""}`, done = (complete) => {
-        mounted && setSearch(autoOpened && signer !== void 0 ? { key: key4, complete, owners: index.owners(channelId, id) } : { key: key4, complete });
+      let mounted = !0, key5 = `${channelId}\0${id}\0${signer ?? ""}`, done = (complete) => {
+        mounted && setSearch(autoOpened && signer !== void 0 ? { key: key5, complete, owners: index.owners(channelId, id) } : { key: key5, complete });
       }, unsubscribe = index.subscribe((change) => {
         change.channelId === channelId && change.id === id && setTick((n) => n + 1);
       });
@@ -5403,22 +6065,32 @@ function createPanelComponent(deps) {
         console.error("prisme-libre: gallery open failed", error);
       }
       setOpenFailed(!0);
-    }, answer = (shown3, value) => {
+    }, answer = (shown4, value, drawnData) => {
       let store = deps.answers;
       if (store === void 0) return;
-      let current2 = index.entry(shown3.channelId, shown3.owner, shown3.id), currentId = current2?.kind === "page" ? current2.page.page.eventId : null;
-      if (currentId !== shown3.page.eventId) {
+      let current2 = index.entry(shown4.channelId, shown4.owner, shown4.id), currentId = current2?.kind === "page" ? current2.page.page.eventId : null;
+      if (currentId !== shown4.page.eventId) {
         setChanged(currentId);
         return;
       }
-      let expected = shown3.page.value.header.for, viewer = source.viewerPubkey();
+      if ((drawnData === void 0 ? void 0 : deps.data?.choice({
+        channelId: shown4.channelId,
+        signer: shown4.owner,
+        id: shown4.id,
+        eventId: shown4.page.eventId,
+        createdAt: shown4.page.createdAt
+      }, Date.now()).current?.message.id ?? null) !== drawnData) {
+        setChanged(shown4.page.eventId);
+        return;
+      }
+      let expected = shown4.page.value.header.for, viewer = source.viewerPubkey();
       viewer === void 0 || expected !== void 0 && expected.toLowerCase() !== viewer.toLowerCase() || (setChanged(null), store.send({
-        channelId: shown3.channelId,
-        owner: shown3.owner,
-        id: shown3.id,
-        version: shown3.page.value.header.version,
-        eventId: shown3.page.eventId
-      }, value, null));
+        channelId: shown4.channelId,
+        owner: shown4.owner,
+        id: shown4.id,
+        version: shown4.page.value.header.version,
+        eventId: shown4.page.eventId
+      }, value, drawnData ?? null));
     };
     return createElement(LibrePageView, {
       key: `${chosen.channelId}\0${chosen.owner}\0${chosen.id}\0${chosen.page.eventId}`,
@@ -5433,6 +6105,7 @@ function createPanelComponent(deps) {
       base: deps.base ?? null,
       openGallery,
       ...deps.answers ? { answers: deps.answers } : {},
+      ...deps.data ? { data: deps.data } : {},
       viewer: () => source.viewerPubkey(),
       pageChanged: changed !== null && changed === chosen.page.eventId,
       onAnswer: answer
@@ -5660,15 +6333,15 @@ function createGalleryComponent(deps) {
     let root = useRef(null), scheme = useScheme(root);
     useStore(deps.themes);
     let [confirming, setConfirming] = useState(null), nodes = useRef( new Map()), pending = useRef(null), focus = {
-      refFor: (key4) => (el) => {
-        el === null ? nodes.current.delete(key4) : nodes.current.set(key4, el);
+      refFor: (key5) => (el) => {
+        el === null ? nodes.current.delete(key5) : nodes.current.set(key5, el);
       },
-      next: (key4) => {
-        pending.current = key4;
+      next: (key5) => {
+        pending.current = key5;
       }
     };
     useLayoutEffect(() => {
-      let key4 = pending.current, el = key4 === null ? void 0 : nodes.current.get(key4);
+      let key5 = pending.current, el = key5 === null ? void 0 : nodes.current.get(key5);
       el !== void 0 && (pending.current = null, el.focus());
     });
     let { design, themes } = deps, head = [
@@ -5806,7 +6479,15 @@ function apply(ctx) {
     session: () => ctx.relay.snapshot().session ?? void 0,
     publish: (session, message) => ctx.conversation.publish(session, message),
     nowMs: () => Date.now()
-  }), source = tapSource(libreSource(createRelaySource(ctx)), answers.ingest), autoOpen = installAutoOpen({
+  }), data = createDataStore({
+    nowMs: () => Date.now(),
+    setTimeout: (f, ms) => setTimeout(f, ms),
+    clearTimeout: (handle) => {
+      clearTimeout(handle);
+    }
+  }), raw = tapSource(createRelaySource(ctx), (message) => {
+    answers.ingest(libreMessage(message)), data.ingest(message);
+  }), source = libreSource(raw), autoOpen = installAutoOpen({
     index,
     source,
     startedAt,
@@ -5821,8 +6502,9 @@ function apply(ctx) {
     now,
     base,
     requestOpen: (request) => ctx.panels.requestOpen(request)
-  })), ctx.effect(() => source.subscribe((message) => {
-    index.ingest(message), answers.ingest(message);
+  })), ctx.effect(() => raw.subscribe((message) => {
+    let libre = libreMessage(message);
+    index.ingest(libre), answers.ingest(libre), data.ingest(message);
   }));
   let { panels } = ctx, tabTitle = panels.useTabTitle ? { useTabTitle: (label) => {
     panels.useTabTitle?.(label);
@@ -5837,7 +6519,8 @@ function apply(ctx) {
     ...tabTitle,
     ...themes === void 0 ? {} : { themes },
     base,
-    answers
+    answers,
+    data
   })), ctx.panels.register(createThemeGallery({ design, base, ...themes === void 0 ? {} : { themes }, ...tabTitle })), ctx.conversation.registerAccessory)
     try {
       ctx.conversation.registerAccessory(createMessageAccessory(context)), openButton = !0, ctx.conversation.registerAccessory(createThemeAccessoryEntry(base, themes));
